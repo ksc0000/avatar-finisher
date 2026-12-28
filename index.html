@@ -20,6 +20,7 @@
     <section id="feet"><h2>足を直す</h2>
       <label class="check"><input type="checkbox" id="feetOn">足の崩れを直す</label>
       <div class="line"><button type="button" id="auto" class="main">自動で合わせる</button><button type="button" id="feetReset">元に戻す</button></div>
+      <button type="button" class="wide" id="autoAll">すべての動きを自動で合わせる</button>
       <div class="seg" id="compare" role="group" aria-label="見くらべる"><button type="button" data-v="before">直す前</button><button type="button" data-v="after">直した後</button></div>
       <details id="fine"><summary>こまかく調整</summary><div id="feetSliders"></div></details>
     </section>
@@ -44,6 +45,8 @@
       <label>動きのくり返し<select id="loops"></select></label>
       <button type="button" class="main wide" id="video">動画を書き出す</button>
       <button type="button" class="wide" id="png">今のポーズを背景透明のPNGで保存</button>
+      <div id="glbBox"><button type="button" class="wide" id="glb">足を直したモデルをGLBで保存</button>
+      <small>BlenderやUnityなどに読み込む用です。入るのは足の直しだけです。粘土の見た目・コマ数・背景・回転は入りません。</small></div>
     </section>
   </fieldset>
 </aside>

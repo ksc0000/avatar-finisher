@@ -13,7 +13,7 @@ const loader = new GLTFLoader().setMeshoptDecoder( MeshoptDecoder )
   .setDRACOLoader( new DRACOLoader().setDecoderPath( new URL( '../vendor/three/examples/jsm/libs/draco/gltf/', import.meta.url ).href ) );
 
 export class Avatar {
-  static async parse( buffer, renderer ) { return new Avatar( await loader.parseAsync( buffer, '' ), renderer ); }
+  static async parse( buffer, renderer ) { const gltf = await loader.parseAsync( buffer, '' ), a = new Avatar( gltf, renderer ); a.source = { buffer, animations: gltf.animations, associations: gltf.parser.associations }; return a; } // source: for writing the fixed GLB
 
   constructor( gltf, renderer ) {
     this.root = new THREE.Group(); this.root.add( gltf.scene );

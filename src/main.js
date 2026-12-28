@@ -11,6 +11,7 @@ import { estimate, measure } from './auto.js';
 import { clayUniforms as U } from './clay.js';
 import { encodeVideo, pickCodec } from './video.js';
 import { clipPoints, frame } from './frame.js';
+import { bakeGlb } from './glb.js';
 
 const $ = ( id ) => document.getElementById( id ), canvas = $( 'c' ), say = ( t = '' ) => { $( 'msg' ).textContent = t; };
 const renderer = new THREE.WebGLRenderer( { canvas, antialias: false, alpha: true, powerPreference: 'high-performance' } );
@@ -91,11 +92,11 @@ async function open( file ) {
     $( 'empty' ).hidden = true; $( 'body' ).disabled = false; $( 'name' ).textContent = file.name; say();
     const notes = ! avatar.bones.length ? [ 'bones' ] : [ ...( avatar.clips.length ? [] : [ 'clips' ] ), ...( avatar.feet.found ? [] : [ 'feet' ] ) ];
     $( 'notes' ).replaceChildren( ...notes.map( ( n ) => Object.assign( document.createElement( 'p' ), { textContent: NOTE[ n ] } ) ) );
-    $( 'clip' ).replaceChildren( ...( avatar.clips.length ? avatar.clips.map( ( c ) => new Option( CLIP[ c.name.toLowerCase() ] ? `${ CLIP[ c.name.toLowerCase() ] }（${ c.name }）` : c.name, c.name ) ) : [ new Option( '待機', '' ) ] ) );
+    $( 'clip' ).replaceChildren( ...( avatar.clips.length ? avatar.clips.map( ( c ) => new Option( clipName( c.name ), c.name ) ) : [ new Option( '待機', '' ) ] ) );
     refresh();
   } catch ( e ) { console.warn( e ); say( why( e ) ); } finally { busy = false; dirty = true; }
 }
-const CLIP = { walking: '歩く', running: '走る', idle: '待機', dance: 'ダンス' };
+const CLIP = { walking: '歩く', running: '走る', idle: '待機', dance: 'ダンス' }, clipName = ( n ) => CLIP[ n.toLowerCase() ] ? `${ CLIP[ n.toLowerCase() ] }（${ n }）` : n;
 
 // ---------- panel
 const press = ( box, v ) => [ ...$( box ).children ].forEach( ( b ) => b.setAttribute( 'aria-pressed', b.dataset.v === v ) );
@@ -116,7 +117,7 @@ $( 'look' ).append( ...Object.entries( LOOKS ).map( ( [ k, l ] ) => button( k, l
 function refresh() { // settings -> character and panel
   if ( avatar ) {
     const s = feet(), can = avatar.feet.found && !! avatar.clip; avatar.setFeet( { ...s, on: s.on && ! state.before } ); stale = performance.now() + 250;
-    $( 'feet' ).hidden = ! can; $( 'feetOn' ).checked = s.on; for ( const [ k ] of FEET ) feetUI[ k ].put( s[ k ] ); feetUI.plant.checked = s.plant; $( 'compare' ).hidden = ! s.on;
+    $( 'feet' ).hidden = ! can; $( 'glbBox' ).hidden = ! can; $( 'autoAll' ).hidden = avatar.clips.length < 2; $( 'feetOn' ).checked = s.on; for ( const [ k ] of FEET ) feetUI[ k ].put( s[ k ] ); feetUI.plant.checked = s.plant; $( 'compare' ).hidden = ! s.on;
     const n = $( 'loops' ).value, D = avatar.loopSeconds; $( 'loops' ).replaceChildren( ...[ 1, 2, 3, 4, 6, 8, 12 ].filter( ( k ) => k === 1 || k * D <= 30 ).map( ( k ) => new Option( `${ k }回（約${ ( plan( k ).frames / plan( k ).fps ).toFixed( 1 ) }秒）`, k ) ) );
     $( 'loops' ).value = n || [ 1, 2, 3, 4 ].find( ( k ) => k * D >= 3.9 ) || 4; if ( ! $( 'loops' ).value ) $( 'loops' ).selectedIndex = 0;
   }
@@ -134,6 +135,12 @@ $( 'time' ).oninput = ( e ) => { state.play = false; time = Math.min( e.target.v
 $( 'feetOn' ).onchange = ( e ) => setFeet( { on: e.target.checked } );
 $( 'feetReset' ).onclick = () => { feetByClip[ avatar.clip.name ] = { ...FEET_OFF }; state.before = false; refresh(); say(); };
 $( 'auto' ).onclick = async () => { say( '足の動きを調べています…' ); await new Promise( ( r ) => setTimeout( r, 30 ) ); const r = estimate( avatar ); setFeet( r.settings ); say( r.message ); setTimeout( () => { if ( $( 'msg' ).textContent === r.message ) say(); }, 6000 ); };
+$( 'autoAll' ).onclick = async () => {
+  const now = avatar.clip.name; busy = true; const poor = [];
+  try { for ( const c of avatar.clips ) { say( `足の動きを調べています…（${ clipName( c.name ) }）` ); await new Promise( ( r ) => setTimeout( r, 30 ) ); avatar.setClip( c.name ); avatar.setFeet( {} ); const r = estimate( avatar ); feetByClip[ c.name ] = r.settings; if ( ! r.settings.on ) poor.push( clipName( c.name ) ); } }
+  finally { avatar.setClip( now ); state.before = false; busy = false; refresh(); }
+  say( `${ avatar.clips.length }つの動きを調べて合わせました。${ poor.length ? `「${ poor.join( '」「' ) }」は今より良くできなかったため、元のままです。` : '' }` );
+};
 $( 'compare' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.before = e.target.dataset.v === 'before'; refresh(); } };
 $( 'look' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.look = e.target.dataset.v; avatar.setLook( state.look ); refresh(); } };
 $( 'shape' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.shape = e.target.dataset.v; refresh(); fit(); } };
@@ -177,7 +184,17 @@ $( 'video' ).onclick = async () => {
 };
 $( 'png' ).onclick = async () => { const b = await exportPng(); if ( b ) { save( b, `${ fileName }.png` ); say( '画像を保存しました。' ); } else say( '画像を作れませんでした。' ); };
 
+function exportGlb() { busy = true; try { return bakeGlb( avatar, feetByClip ); } finally { busy = false; refresh(); } }
+$( 'glb' ).onclick = async () => {
+  if ( ! avatar.clips.some( ( c ) => feetByClip[ c.name ]?.on ) ) return say( 'まだ足を直していません。先に「自動で合わせる」を押してください。' );
+  say( 'モデルを作っています…' ); await new Promise( ( r ) => setTimeout( r, 30 ) );
+  try {
+    const r = exportGlb(); save( new Blob( [ r.bytes ], { type: 'model/gltf-binary' } ), `${ fileName }_fixed.glb` );
+    say( `モデルを保存しました。足を直した動き：${ r.fixed.map( clipName ).join( '、' ) }${ r.untouched.length ? `／元のままの動き：${ r.untouched.map( clipName ).join( '、' ) }` : '' }` );
+  } catch ( e ) { console.error( e ); say( e.message === 'NOT_GLB' ? 'GLB形式のファイルを開いたときだけ保存できます。' : 'モデルを保存できませんでした。' ); }
+};
+
 renderer.domElement.addEventListener( 'webglcontextlost', ( e ) => { e.preventDefault(); say( '表示が止まりました。ページを開き直してください。' ); } );
 new ResizeObserver( () => { if ( ! busy ) { fit(); dirty = true; } } ).observe( $( 'stage' ) );
 fit(); resetView(); refresh(); requestAnimationFrame( loop );
-window.__app = { ready: true, state, feet, setFeet, measure: () => measure( avatar ), estimate: () => estimate( avatar ), exportVideo, exportPng, refresh, outline, aim, get points() { return points; }, pose, draw, setSize, camera, controls, get avatar() { return avatar; }, get busy() { return busy; }, set busy( v ) { busy = v; } };
+window.__app = { ready: true, state, feet, setFeet, measure: () => measure( avatar ), estimate: () => estimate( avatar ), exportVideo, exportPng, exportGlb, refresh, outline, aim, get points() { return points; }, pose, draw, setSize, camera, controls, get avatar() { return avatar; }, get busy() { return busy; }, set busy( v ) { busy = v; } };
