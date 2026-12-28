@@ -44,7 +44,7 @@ export class Avatar {
       mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
       return { mesh, source, sourceGeometry: mesh.geometry, geometry, objPerWorld, map: source.map || null, low, face: this.face };
     } );
-    bakeAvatar( renderer, this.parts, this.face );
+    this.feet.findTilt(); bakeAvatar( renderer, this.parts, this.face );
     this.restHips = this.hips ? this.hips.getWorldPosition( new THREE.Vector3() ) : null;
     this.rest = this.bones.map( ( b ) => [ b, b.quaternion.clone(), b.position.clone() ] );
     this.setClip( this.clips[ 0 ]?.name );
