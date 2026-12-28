@@ -1,0 +1,4 @@
+*.glb
+*.vrm
+*.mp4
+__pycache__/
