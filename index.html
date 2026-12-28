@@ -26,12 +26,21 @@
     <section><h2>見た目</h2>
       <div class="seg" id="look" role="group" aria-label="見た目"></div><div id="claySliders" hidden></div>
       <label>コマ数<select id="hold"><option value="12">1秒に12コマ（コマ撮り風）</option><option value="24">1秒に24コマ</option><option value="60">なめらか（60コマ）</option></select></label>
-      <label class="check"><input type="checkbox" id="dof" checked>背景をぼかす</label>
       <label class="check"><input type="checkbox" id="spin">ゆっくり回す（動画ではちょうど1周）</label>
+    </section>
+    <section><h2>背景</h2>
+      <div class="seg" id="bg" role="group" aria-label="背景"></div>
+      <label class="check" id="dofLine"><input type="checkbox" id="dof" checked>背景をぼかす</label>
+      <div id="plain" hidden><div class="line"><div id="colors" role="group" aria-label="背景の色"></div><input type="color" id="color" aria-label="好きな色を選ぶ" title="好きな色を選ぶ"></div>
+        <label class="check"><input type="checkbox" id="shadow" checked>足元に影をつける</label></div>
+    </section>
+    <section><h2>画面</h2>
+      <div class="seg" id="shape" role="group" aria-label="画面の形"></div>
+      <label class="check"><input type="checkbox" id="fitOn" checked>キャラを画面いっぱいに写す（自動）</label>
+      <div id="sizeBox"></div>
       <button type="button" id="view">カメラを戻す</button>
     </section>
     <section><h2>書き出し</h2>
-      <div class="seg" id="shape" role="group" aria-label="画面の形"></div>
       <label>動きのくり返し<select id="loops"></select></label>
       <button type="button" class="main wide" id="video">動画を書き出す</button>
       <button type="button" class="wide" id="png">今のポーズを背景透明のPNGで保存</button>

@@ -6,18 +6,18 @@ export class LensPost {
     this.renderer = renderer;
     this.rt = new THREE.WebGLRenderTarget( 4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture( 4, 4, THREE.UnsignedIntType ) } );
     this.mat = new THREE.ShaderMaterial( { depthTest: false, depthWrite: false,
-      uniforms: { tC: { value: this.rt.texture }, tD: { value: this.rt.depthTexture }, near: { value: 0.1 }, far: { value: 30 }, focus: { value: 5 }, range: { value: 0.75 }, dof: { value: 1 }, res: { value: new THREE.Vector2() }, seed: { value: 0 }, cut: { value: 0 } },
+      uniforms: { tC: { value: this.rt.texture }, tD: { value: this.rt.depthTexture }, near: { value: 0.1 }, far: { value: 30 }, focus: { value: 5 }, range: { value: 0.75 }, dof: { value: 1 }, res: { value: new THREE.Vector2() }, seed: { value: 0 }, cut: { value: 0 }, plain: { value: new THREE.Vector4() } }, // plain: sRGB colour behind the character, w = use it
       vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
       fragmentShader: /* glsl */ `
-        varying vec2 u; uniform sampler2D tC, tD; uniform float near, far, focus, range, dof, seed, cut; uniform vec2 res;
+        varying vec2 u; uniform sampler2D tC, tD; uniform float near, far, focus, range, dof, seed, cut; uniform vec2 res; uniform vec4 plain;
         float z( vec2 q ) { float d = textureLod( tD, q, 0.0 ).x; return near * far / ( far - d * ( far - near ) ); }
         float coc( float d ) { float x = ( abs( d - focus ) - range ); return dof * clamp( ( x / d ) * 2.2, 0.0, 1.0 ); }
         void main() {
-          if ( cut > 0.5 ) { // transparent still: no blur, vignette or grain; edges stay premultiplied
+          if ( cut > 0.5 ) { // transparent still or plain colour: no blur, vignette or grain; edges stay premultiplied
             vec4 c = texture2D( tC, u ); gl_FragColor = vec4( c.rgb / max( c.a, 1e-4 ), 1.0 );
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
-            gl_FragColor = vec4( gl_FragColor.rgb, 1.0 ) * c.a; return;
+            gl_FragColor = vec4( gl_FragColor.rgb, 1.0 ) * c.a + vec4( plain.rgb, 1.0 ) * ( 1.0 - c.a ) * plain.w; return;
           }
           float maxR = res.y * 0.0095;
           float d0 = z( u ), c0 = coc( d0 ); vec3 sum = texture2D( tC, u ).rgb; float w = 1.0;

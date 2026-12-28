@@ -10,19 +10,21 @@ import { FEET_OFF } from './feet.js';
 import { estimate, measure } from './auto.js';
 import { clayUniforms as U } from './clay.js';
 import { encodeVideo, pickCodec } from './video.js';
+import { clipPoints, frame } from './frame.js';
 
 const $ = ( id ) => document.getElementById( id ), canvas = $( 'c' ), say = ( t = '' ) => { $( 'msg' ).textContent = t; };
 const renderer = new THREE.WebGLRenderer( { canvas, antialias: false, alpha: true, powerPreference: 'high-performance' } );
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setClearColor( 0, 0 );
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera( 24, 1, 0.3, 30 ), controls = new OrbitControls( camera, canvas );
-controls.enableDamping = true; controls.minDistance = 1.1; controls.maxDistance = 9; controls.maxPolarAngle = 1.62;
+controls.enableDamping = true; controls.minDistance = 0.5; controls.maxDistance = 20; controls.maxPolarAngle = 1.62;
 const stage = buildStage( scene, renderer ), post = new LensPost( renderer ), background = scene.background;
 // what a transparent still must hide: the set, but never the character
-const set = [ ...scene.children.filter( ( o ) => o.isMesh ), ...stage.turntable.children ];
+const set = [ ...scene.children.filter( ( o ) => o.isMesh && o !== stage.floor ), ...stage.turntable.children ];
 
 const SHAPES = { tall: [ '縦', 1080, 1920 ], wide: [ '横', 1920, 1080 ], square: [ '正方形', 1080, 1080 ] };
 const CLAY = [ [ 'boil', 'コマごとのゆらぎ', 0.5 ], [ 'print', '指紋・ヘラ跡', 0.7 ], [ 'lump', 'でこぼこ', 0.6 ], [ 'vary', '色ムラ', 0.6 ] ];
+const PLAIN = [ [ '白', '#ffffff' ], [ '灰色', '#dfe3e6' ], [ 'クリーム', '#f6ead6' ], [ '水色', '#cfe6f2' ], [ '桃色', '#f7d9de' ], [ '黒', '#17191c' ], [ '合成用の緑', '#00b140' ] ];
 const deg = ( v ) => v + '°', limit = ( v ) => v >= 90 ? '制限なし' : v + '°まで';
 const FEET = [
   [ 'flat', '足裏の傾きを直す', - 30, 30, 0.5, deg, 'ついた足のつま先が下がるなら＋、上がるなら−' ],
@@ -32,8 +34,8 @@ const FEET = [
   [ 'solid', '足先をひとかたまりにする', 0, 30, 0.5, ( v ) => v ? `下から${ v }cm` : 'なし', '丸い足・短い足がぐにゃっと曲がるとき' ],
   [ 'lift', '高さの微調整', - 5, 5, 0.1, ( v ) => ( v > 0 ? '+' : '' ) + v + 'cm', '足が浮く・めりこむとき' ],
 ];
-const state = { look: 'original', hold: { original: 60, clay: 12 }, shape: 'tall', spin: false, dof: true, play: true, before: false, ...Object.fromEntries( CLAY.map( ( [ k, , v ] ) => [ k, v ] ) ) };
-let avatar = null, feetByClip = {}, time = 0, spin = 0, held = - 1, dirty = true, busy = false, fileName = '';
+const state = { look: 'original', hold: { original: 60, clay: 12 }, shape: 'tall', spin: false, dof: true, bg: 'stage', color: '#ffffff', shadow: true, auto: true, size: 1, play: true, before: false, ...Object.fromEntries( CLAY.map( ( [ k, , v ] ) => [ k, v ] ) ) };
+let avatar = null, feetByClip = {}, time = 0, spin = 0, held = - 1, dirty = true, busy = false, fileName = '', points = null, stale = 0; // points: outline of the character over the clip; stale: when to work it out again
 const hold = () => state.hold[ state.look ], feet = () => feetByClip[ avatar?.clip?.name ?? '' ] ??= { ...FEET_OFF };
 
 // ---------- drawing
@@ -45,7 +47,9 @@ function fit() {
   const [ , sw, sh ] = SHAPES[ state.shape ], b = $( 'stage' ).getBoundingClientRect(), k = Math.min( ( b.width - 24 ) / sw, ( b.height - 24 ) / sh ), w = Math.max( 50, Math.floor( sw * k ) ), h = Math.max( 50, Math.floor( sh * k ) );
   canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; setSize( w, h, Math.min( devicePixelRatio, 1.5 ) );
 }
-function resetView() { camera.position.set( 0, 1.35, 6.1 ); controls.target.set( 0, 0.93, 0 ); controls.update(); }
+function resetView() { state.auto = true; state.size = 1; camera.position.set( 0, 1.35, 6.1 ); controls.target.set( 0, 0.93, 0 ); controls.update(); aim(); }
+function outline() { points = clipPoints( avatar ); stale = 0; dirty = true; }
+function aim() { controls.enableZoom = ! state.auto; if ( ! avatar || ! state.auto ) return; if ( ! points ) outline(); frame( camera, controls.target, points, state.size, state.spin ); }
 function pose( frame, t ) {
   U.uFrame.value = frame % 100000; const f = Math.sin( frame * 127.1 ) * 43758.5; // lamp flicker between held frames
   stage.key.intensity = 3 * ( 1 + ( state.look === 'clay' ? ( f - Math.floor( f ) - 0.5 ) * 0.035 * state.boil : 0 ) );
@@ -53,15 +57,16 @@ function pose( frame, t ) {
 }
 function draw( angle, cut = false ) {
   U.uBoil.value = state.boil; U.uPrint.value = state.print; U.uLump.value = state.lump; U.uVary.value = state.vary;
-  stage.turntable.rotation.y = angle; post.mat.uniforms.dof.value = state.dof ? 1 : 0; post.mat.uniforms.cut.value = cut ? 1 : 0;
-  set.forEach( ( o ) => { o.visible = ! cut; } ); scene.background = cut ? null : background;
+  stage.turntable.rotation.y = angle; post.mat.uniforms.dof.value = state.dof ? 1 : 0; const plain = state.bg === 'plain', c = new THREE.Color( state.color ).getRGB( {}, THREE.SRGBColorSpace );
+  post.mat.uniforms.cut.value = cut || plain ? 1 : 0; post.mat.uniforms.plain.value.set( c.r, c.g, c.b, cut ? 0 : 1 );
+  set.forEach( ( o ) => { o.visible = ! cut && ! plain; } ); stage.floor.visible = plain && ! cut && state.shadow; scene.background = cut || plain ? null : background;
   renderer.shadowMap.needsUpdate = true; post.render( scene, camera, camera.position.distanceTo( controls.target ), U.uFrame.value );
 }
 let last = 0;
 function loop( now ) {
   requestAnimationFrame( loop ); const dt = Math.min( 0.1, ( now - last ) / 1000 ); last = now; if ( busy || ! avatar ) return;
   if ( state.play ) { time += dt; $( 'time' ).value = time % avatar.loopSeconds / avatar.loopSeconds * 1000; } if ( state.spin ) spin += dt * 0.42;
-  controls.update(); const f = Math.floor( time * hold() + 1e-6 );
+  if ( stale && now > stale && state.auto ) outline(); controls.update(); aim(); const f = Math.floor( time * hold() + 1e-6 );
   if ( f !== held || dirty ) { held = f; dirty = false; pose( f, f / hold() ); }
   draw( spin );
 }
@@ -82,7 +87,7 @@ async function open( file ) {
   say( '読み込み中…' ); busy = true; await new Promise( ( r ) => setTimeout( r, 30 ) );
   try {
     const next = await Avatar.parse( await file.arrayBuffer(), renderer );
-    avatar?.dispose(); avatar = next; stage.turntable.add( avatar.root ); fileName = file.name.replace( /\.\w+$/, '' ); feetByClip = {}; time = spin = 0; state.before = false; avatar.setLook( state.look ); resetView();
+    avatar?.dispose(); avatar = next; stage.turntable.add( avatar.root ); fileName = file.name.replace( /\.\w+$/, '' ); feetByClip = {}; time = spin = 0; state.before = false; avatar.setLook( state.look ); points = null; resetView();
     $( 'empty' ).hidden = true; $( 'body' ).disabled = false; $( 'name' ).textContent = file.name; say();
     const notes = ! avatar.bones.length ? [ 'bones' ] : [ ...( avatar.clips.length ? [] : [ 'clips' ] ), ...( avatar.feet.found ? [] : [ 'feet' ] ) ];
     $( 'notes' ).replaceChildren( ...notes.map( ( n ) => Object.assign( document.createElement( 'p' ), { textContent: NOTE[ n ] } ) ) );
@@ -104,17 +109,18 @@ const feetUI = {}, setFeet = ( patch ) => { Object.assign( feet(), patch ); stat
 for ( const [ k, label, min, max, step, show, hint ] of FEET ) { feetUI[ k ] = slider( k, label, min, max, step, show, hint, ( v ) => setFeet( { on: true, [ k ]: v } ) ); $( 'feetSliders' ).append( feetUI[ k ].l ); }
 { const l = document.createElement( 'label' ); l.className = 'check'; feetUI.plant = Object.assign( document.createElement( 'input' ), { type: 'checkbox', onchange() { setFeet( { on: true, plant: this.checked } ); } } ); l.append( feetUI.plant, 'いつも片足を地面につける（歩き向き）' ); $( 'feetSliders' ).append( l ); }
 for ( const [ k, label, v ] of CLAY ) { const s = slider( k, label, 0, 100, 1, String, '', ( x ) => { state[ k ] = x / 100; } ); s.put( v * 100 ); $( 'claySliders' ).append( s.l ); }
+const sizeUI = slider( 'size', 'キャラの大きさ', 40, 200, 1, ( v ) => Math.round( v ) + '%', '100%なら、動きの間ずっと画面からはみ出しません', ( v ) => { state.size = v / 100; } ); $( 'sizeBox' ).append( sizeUI.l );
 const button = ( v, t ) => { const b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: t } ); b.dataset.v = v; return b; };
-$( 'look' ).append( ...Object.entries( LOOKS ).map( ( [ k, l ] ) => button( k, l.label ) ) ); $( 'shape' ).append( ...Object.entries( SHAPES ).map( ( [ k, s ] ) => button( k, `${ s[ 0 ] } ${ s[ 1 ] }×${ s[ 2 ] }` ) ) );
+$( 'look' ).append( ...Object.entries( LOOKS ).map( ( [ k, l ] ) => button( k, l.label ) ) ); $( 'colors' ).append( ...PLAIN.map( ( [ t, c ] ) => { const b = button( c, '' ); b.title = t; b.setAttribute( 'aria-label', t ); b.style.background = c; return b; } ) ); $( 'bg' ).append( button( 'stage', '粘土の台' ), button( 'plain', '無地' ) ); $( 'shape' ).append( ...Object.entries( SHAPES ).map( ( [ k, s ] ) => button( k, `${ s[ 0 ] } ${ s[ 1 ] }×${ s[ 2 ] }` ) ) );
 
 function refresh() { // settings -> character and panel
   if ( avatar ) {
-    const s = feet(), can = avatar.feet.found && !! avatar.clip; avatar.setFeet( { ...s, on: s.on && ! state.before } );
+    const s = feet(), can = avatar.feet.found && !! avatar.clip; avatar.setFeet( { ...s, on: s.on && ! state.before } ); stale = performance.now() + 250;
     $( 'feet' ).hidden = ! can; $( 'feetOn' ).checked = s.on; for ( const [ k ] of FEET ) feetUI[ k ].put( s[ k ] ); feetUI.plant.checked = s.plant; $( 'compare' ).hidden = ! s.on;
     const n = $( 'loops' ).value, D = avatar.loopSeconds; $( 'loops' ).replaceChildren( ...[ 1, 2, 3, 4, 6, 8, 12 ].filter( ( k ) => k === 1 || k * D <= 30 ).map( ( k ) => new Option( `${ k }回（約${ ( plan( k ).frames / plan( k ).fps ).toFixed( 1 ) }秒）`, k ) ) );
     $( 'loops' ).value = n || [ 1, 2, 3, 4 ].find( ( k ) => k * D >= 3.9 ) || 4; if ( ! $( 'loops' ).value ) $( 'loops' ).selectedIndex = 0;
   }
-  press( 'compare', state.before ? 'before' : 'after' ); press( 'look', state.look ); press( 'shape', state.shape );
+  press( 'compare', state.before ? 'before' : 'after' ); press( 'look', state.look ); press( 'shape', state.shape ); press( 'bg', state.bg ); press( 'colors', state.color ); $( 'plain' ).hidden = state.bg !== 'plain'; $( 'dofLine' ).hidden = state.bg === 'plain'; $( 'color' ).value = state.color; $( 'fitOn' ).checked = state.auto; sizeUI.put( state.size * 100 ); sizeUI.l.hidden = ! state.auto;
   $( 'claySliders' ).hidden = state.look !== 'clay'; $( 'hold' ).value = hold(); $( 'play' ).textContent = state.play ? '停止' : '再生'; dirty = true;
 }
 document.querySelectorAll( '[data-open]' ).forEach( ( b ) => { b.onclick = () => $( 'file' ).click(); } );
@@ -133,7 +139,14 @@ $( 'look' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.look = e.targ
 $( 'shape' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.shape = e.target.dataset.v; refresh(); fit(); } };
 $( 'hold' ).onchange = ( e ) => { state.hold[ state.look ] = + e.target.value; refresh(); };
 $( 'dof' ).onchange = ( e ) => { state.dof = e.target.checked; }; $( 'spin' ).onchange = ( e ) => { state.spin = e.target.checked; if ( ! state.spin ) spin = 0; };
-$( 'view' ).onclick = () => { spin = 0; resetView(); };
+$( 'view' ).onclick = () => { spin = 0; resetView(); refresh(); };
+$( 'bg' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.bg = e.target.dataset.v; refresh(); } };
+$( 'colors' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.color = e.target.dataset.v; refresh(); } };
+$( 'color' ).oninput = ( e ) => { state.color = e.target.value; press( 'colors', state.color ); }; $( 'shadow' ).onchange = ( e ) => { state.shadow = e.target.checked; };
+$( 'fitOn' ).onchange = ( e ) => { state.auto = e.target.checked; aim(); refresh(); };
+// with automatic framing the wheel changes the size; moving the picture sideways takes over by hand
+canvas.addEventListener( 'wheel', ( e ) => { if ( ! state.auto || ! avatar ) return; e.preventDefault(); state.size = Math.min( 2, Math.max( 0.4, state.size * Math.exp( - e.deltaY * 0.0008 ) ) ); sizeUI.put( state.size * 100 ); }, { passive: false } );
+let panning = false; canvas.addEventListener( 'pointerdown', ( e ) => { panning = e.button === 2 || e.button === 1 || e.ctrlKey || e.shiftKey || e.metaKey || ! e.isPrimary; if ( panning && state.auto && avatar ) { state.auto = false; controls.enableZoom = true; refresh(); } }, { capture: true } );
 
 // ---------- export
 const save = ( blob, name ) => { const a = Object.assign( document.createElement( 'a' ), { href: URL.createObjectURL( blob ), download: name } ); a.click(); setTimeout( () => URL.revokeObjectURL( a.href ), 60000 ); };
@@ -143,7 +156,7 @@ async function exportVideo( loops, onProgress = () => {}, signal = {} ) {
   const [ , w, h ] = SHAPES[ state.shape ], p = plan( loops ), codec = await pickCodec( w, h, p.fps ); if ( ! codec ) throw new Error( 'NO_ENCODER' );
   busy = true;
   try {
-    setSize( w, h ); let shown = - 1;
+    setSize( w, h ); if ( stale ) outline(); aim(); let shown = - 1;
     return await encodeVideo( { canvas, width: w, height: h, fps: p.fps, frames: p.frames, codec, signal, onProgress, draw( i ) {
       const k = Math.floor( i / p.each ); if ( k !== shown ) { shown = k; pose( k, k / p.poses * p.seconds ); }
       draw( spin + ( state.spin ? i / p.frames * Math.PI * 2 : 0 ) );
@@ -152,7 +165,7 @@ async function exportVideo( loops, onProgress = () => {}, signal = {} ) {
 }
 async function exportPng() {
   const [ , w, h ] = SHAPES[ state.shape ]; busy = true;
-  try { setSize( w, h ); pose( held, held / hold() ); draw( spin, true ); return await new Promise( ( r ) => canvas.toBlob( r, 'image/png' ) ); } finally { busy = false; dirty = true; fit(); }
+  try { setSize( w, h ); if ( stale ) outline(); aim(); pose( held, held / hold() ); draw( spin, true ); return await new Promise( ( r ) => canvas.toBlob( r, 'image/png' ) ); } finally { busy = false; dirty = true; fit(); }
 }
 $( 'video' ).onclick = async () => {
   const signal = { stop: false }; $( 'cancel' ).onclick = () => { signal.stop = true; }; $( 'busy' ).hidden = false; $( 'bar' ).value = 0; $( 'busyText' ).textContent = '動画を作っています…'; $( 'cancel' ).focus(); say();
@@ -167,4 +180,4 @@ $( 'png' ).onclick = async () => { const b = await exportPng(); if ( b ) { save(
 renderer.domElement.addEventListener( 'webglcontextlost', ( e ) => { e.preventDefault(); say( '表示が止まりました。ページを開き直してください。' ); } );
 new ResizeObserver( () => { if ( ! busy ) { fit(); dirty = true; } } ).observe( $( 'stage' ) );
 fit(); resetView(); refresh(); requestAnimationFrame( loop );
-window.__app = { ready: true, state, feet, setFeet, measure: () => measure( avatar ), estimate: () => estimate( avatar ), exportVideo, exportPng, pose, draw, setSize, camera, controls, get avatar() { return avatar; }, get busy() { return busy; }, set busy( v ) { busy = v; } };
+window.__app = { ready: true, state, feet, setFeet, measure: () => measure( avatar ), estimate: () => estimate( avatar ), exportVideo, exportPng, refresh, outline, aim, get points() { return points; }, pose, draw, setSize, camera, controls, get avatar() { return avatar; }, get busy() { return busy; }, set busy( v ) { busy = v; } };

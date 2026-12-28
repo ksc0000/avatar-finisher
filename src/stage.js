@@ -70,5 +70,13 @@ export function buildStage( scene, renderer ) {
   panel( 0xffe2c0, 7, 4, 3, [ -4, 4.5, 4 ] ); panel( 0xcfdcf5, 2.2, 3, 5, [ 5, 1.5, 3 ] ); panel( 0xffd2a0, 4, 3, 3, [ 3.5, 4, -4 ] ); panel( 0xfff2e0, 1.6, 7, 7, [ 0, 7, 0 ] ); panel( 0xb98a5c, 0.8, 12, 12, [ 0, -4, 0 ] );
   const pm = new THREE.PMREMGenerator( renderer ); scene.environment = pm.fromScene( env, 0.02 ).texture; scene.environmentIntensity = 0.62; pm.dispose();
   scene.background = new THREE.Color( 0xb98f68 );
-  return { turntable, key, rim, fill };
+
+  // plain backgrounds: an invisible floor that only catches the shadow, fading out around the character
+  const floor = new THREE.Mesh( new THREE.PlaneGeometry( 8, 8 ).rotateX( - Math.PI / 2 ), new THREE.ShadowMaterial( { color: 0x0b0d10, opacity: 0.36, depthWrite: false } ) );
+  floor.material.onBeforeCompile = ( s ) => {
+    s.vertexShader = s.vertexShader.replace( 'void main() {', 'varying vec2 vAt;\nvoid main() { vAt = position.xz;' );
+    s.fragmentShader = s.fragmentShader.replace( 'void main() {', 'varying vec2 vAt;\nvoid main() {' ).replace( /gl_FragColor = vec4\((.*)\);/, 'gl_FragColor = vec4($1); gl_FragColor.a *= 1.0 - smoothstep( 0.2, 1.15, length( vAt ) );' );
+  };
+  floor.position.y = - 0.01; floor.receiveShadow = true; floor.visible = false; scene.add( floor );
+  return { turntable, key, rim, fill, floor };
 }
