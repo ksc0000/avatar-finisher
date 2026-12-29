@@ -5,7 +5,7 @@ body{margin:0;height:100vh;display:grid;grid-template-columns:minmax(0,1fr) 320p
 canvas{display:block;touch-action:none;border-radius:4px}
 #empty{position:absolute;inset:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border:2px dashed #b4bcc3;border-radius:12px;background:var(--ground);text-align:center;font-size:17px}
 #empty p{margin:0}small{color:var(--soft);font-size:12px}.drag #stage{outline:3px solid var(--act);outline-offset:-6px}
-#msg{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);max-width:88%;padding:8px 16px;border-radius:8px;background:var(--ink);color:#fff}#msg:empty{display:none}
+#msg{position:absolute;left:50%;top:20px;transform:translateX(-50%);max-width:88%;padding:8px 16px;border-radius:8px;background:var(--ink);color:#fff}#msg:empty{display:none}
 #panel{overflow-y:auto;background:var(--paper);border-left:1px solid var(--line);padding:16px 18px 28px}
 header{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{margin:0;font-size:17px}h2{margin:0 0 8px;font-size:14px}
 #name{margin:6px 0 0;color:var(--soft);font-size:12px;overflow-wrap:anywhere}#name:empty{display:none}
