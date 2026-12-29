@@ -13,7 +13,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{
 fieldset{margin:0;padding:0;border:0;min-width:0}fieldset:disabled{opacity:.45}
 section{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 button,select{min-height:34px;padding:5px 12px;border:1px solid #bcc4ca;border-radius:6px;background:#fff;color:inherit;font:inherit;cursor:pointer}
-select{width:100%}button:hover:enabled{border-color:var(--act)}button:disabled{cursor:default}:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+select{width:100%}button:hover:enabled{border-color:var(--act)}button:disabled{cursor:default}#body:enabled button:disabled{color:var(--soft);background:var(--ground)}:focus-visible{outline:2px solid var(--act);outline-offset:2px}
 .main,.seg [aria-pressed=true]{background:var(--act);border-color:var(--act);color:#fff}.wide{width:100%;margin-top:8px}
 .line{display:flex;gap:8px;align-items:center;margin-top:8px}.line button{flex:none}.line .main{flex:1}
 .seg{display:flex;gap:4px;margin-top:8px}.seg button{flex:1;padding:5px 4px}

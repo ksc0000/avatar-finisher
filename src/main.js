@@ -117,11 +117,11 @@ $( 'look' ).append( ...Object.entries( LOOKS ).map( ( [ k, l ] ) => button( k, l
 function refresh() { // settings -> character and panel
   if ( avatar ) {
     const s = feet(), can = avatar.feet.found && !! avatar.clip; avatar.setFeet( { ...s, on: s.on && ! state.before } ); stale = performance.now() + 250;
-    $( 'feet' ).hidden = ! can; $( 'glbBox' ).hidden = ! can; $( 'autoAll' ).hidden = avatar.clips.length < 2; $( 'feetOn' ).checked = s.on; for ( const [ k ] of FEET ) feetUI[ k ].put( s[ k ] ); feetUI.plant.checked = s.plant; $( 'compare' ).hidden = ! s.on;
+    $( 'feet' ).hidden = ! can; $( 'glbBox' ).hidden = ! can; $( 'autoAll' ).hidden = avatar.clips.length < 2; $( 'feetOn' ).checked = s.on; for ( const [ k ] of FEET ) feetUI[ k ].put( s[ k ] ); feetUI.plant.checked = s.plant; for ( const b of $( 'compare' ).children ) b.disabled = ! s.on; // always there, so nothing below jumps
     const n = $( 'loops' ).value, D = avatar.loopSeconds; $( 'loops' ).replaceChildren( ...[ 1, 2, 3, 4, 6, 8, 12 ].filter( ( k ) => k === 1 || k * D <= 30 ).map( ( k ) => new Option( `${ k }回（約${ ( plan( k ).frames / plan( k ).fps ).toFixed( 1 ) }秒）`, k ) ) );
     $( 'loops' ).value = n || [ 1, 2, 3, 4 ].find( ( k ) => k * D >= 3.9 ) || 4; if ( ! $( 'loops' ).value ) $( 'loops' ).selectedIndex = 0;
   }
-  press( 'compare', state.before ? 'before' : 'after' ); press( 'look', state.look ); press( 'shape', state.shape ); press( 'bg', state.bg ); press( 'colors', state.color ); $( 'plain' ).hidden = state.bg !== 'plain'; $( 'dofLine' ).hidden = state.bg === 'plain'; $( 'color' ).value = state.color; $( 'fitOn' ).checked = state.auto; sizeUI.put( state.size * 100 ); sizeUI.l.hidden = ! state.auto;
+  press( 'compare', ! avatar || ! feet().on ? '' : state.before ? 'before' : 'after' ); press( 'look', state.look ); press( 'shape', state.shape ); press( 'bg', state.bg ); press( 'colors', state.color ); $( 'plain' ).hidden = state.bg !== 'plain'; $( 'dofLine' ).hidden = state.bg === 'plain'; $( 'color' ).value = state.color; $( 'fitOn' ).checked = state.auto; sizeUI.put( state.size * 100 ); sizeUI.l.hidden = ! state.auto;
   $( 'claySliders' ).hidden = state.look !== 'clay'; $( 'hold' ).value = hold(); $( 'play' ).textContent = state.play ? '停止' : '再生'; dirty = true;
 }
 document.querySelectorAll( '[data-open]' ).forEach( ( b ) => { b.onclick = () => $( 'file' ).click(); } );
