@@ -29,6 +29,20 @@
       <label>コマ数<select id="hold"><option value="12">1秒に12コマ（コマ撮り風）</option><option value="24">1秒に24コマ</option><option value="60">なめらか（60コマ）</option></select></label>
       <label class="check"><input type="checkbox" id="spin">ゆっくり回す（動画ではちょうど1周）</label>
     </section>
+    <section id="skirtBox"><h2>スカート（試作）</h2>
+      <label class="check"><input type="checkbox" id="skirtOn">揺れるスカートを着せる</label>
+      <div id="skirt" hidden>
+        <div class="seg" id="fabric" role="group" aria-label="生地"></div>
+        <div class="line"><div id="skirtColors" class="dots" role="group" aria-label="スカートの色"></div><input type="color" id="skirtColor" aria-label="スカートの好きな色を選ぶ" title="好きな色を選ぶ"></div>
+        <div id="skirtMain"></div>
+        <label>風の向き<select id="windDir"><option value="side">横から</option><option value="front">前から</option><option value="back">後ろから</option></select></label>
+        <details><summary>こまかく調整</summary><div id="skirtFine"></div>
+          <label>布の細かさ<select id="skirtSeg"><option value="48">軽い</option><option value="64">ふつう</option><option value="90">きれい（重い）</option></select></label>
+          <label class="check"><input type="checkbox" id="skirtArms">手が当たらないように腕を開く</label></details>
+        <button type="button" class="wide" id="skirtReset">布を整え直す</button>
+        <small id="skirtRate"></small>
+      </div>
+    </section>
     <section><h2>背景</h2>
       <div class="seg" id="bg" role="group" aria-label="背景"></div>
       <label class="check" id="dofLine"><input type="checkbox" id="dof" checked>背景をぼかす</label>
@@ -46,7 +60,7 @@
       <button type="button" class="main wide" id="video">動画を書き出す</button>
       <button type="button" class="wide" id="png">今のポーズを背景透明のPNGで保存</button>
       <div id="glbBox"><button type="button" class="wide" id="glb">足を直したモデルをGLBで保存</button>
-      <small>BlenderやUnityなどに読み込む用です。入るのは足の直しだけです。粘土の見た目・コマ数・背景・回転は入りません。</small></div>
+      <small>BlenderやUnityなどに読み込む用です。入るのは足の直しだけです。粘土の見た目・コマ数・背景・回転・スカートは入りません。</small></div>
     </section>
   </fieldset>
 </aside>

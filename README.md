@@ -8,6 +8,7 @@
 
 - **足を直す** … ボタンを1回押すと、足裏の傾き、つま先の折れ、丸い足のゆがみなどを自動で合わせます
 - **見た目を変える** … 元のまま、または粘土風。背景は粘土の台か、好きな色の無地
+- **揺れるスカートを着せる（試作）** … 布の動きを計算して、歩き・走り・風に合わせて揺らします。丈、広がり、生地、色を選べます
 - **書き出す** … 動画（MP4）、背景が透明なPNG、足を直したGLB
 
 ![見た目と背景の組み合わせ](docs/images/looks.jpg)
@@ -58,6 +59,8 @@ python serve.py
 - 粘土の見た目、背景、影、カメラ、回転は、GLBには入りません。この道具の画面・動画・画像だけのものです
 - 保存したGLBでは、歩きの足裏が地面に約1cm沈みます（粘土の台に合わせた高さ）。平らな床に置くときは、保存する前に「高さの微調整」を0にしてください
 - 「足先をひとかたまりにする」の値は、モデル全体で1つしか持てません。動きごとに違うときは、一番大きい値が全部の動きに使われます
+- スカートは、腰と両脚の骨があるモデルだけに着せられます。WebGPUが使えるChromeが必要です。画面はPCの速さによって遅くなりますが、動画は正しい速さで保存します
+- スカートは動画と画像だけのものです。保存するGLBには入りません。着せている間は、手が当たらないように腕を少し開きます
 - 走る動きは、歩きほど足裏が平らになりません
 - 左右の靴がつながっているなど、元の形そのものの崩れは直せません（見つけたときは画面で知らせます）
 - 骨（ボーン）と動きが入っていないファイルは、足を直せません（表示と書き出しはできます）
@@ -78,6 +81,7 @@ MIT License © Chrysant Works（[LICENSE](LICENSE)）
 同梱しているもの：
 
 - three.js 0.170 … MIT（`vendor/three/LICENSE`）
+- three-drape（布の計算） … Apache License 2.0（`vendor/three-drape/LICENSE`、`NOTICE`）
 - meshoptimizer のデコーダー … MIT
 - Draco のデコーダー … Apache License 2.0（`vendor/three/examples/jsm/libs/draco/LICENSE`）
 
@@ -96,4 +100,4 @@ You need Python 3 and Chrome. Run `python serve.py`, then:
 
 Limits: tested only with GLB files made with Meshy, facing +Z, in Chrome on Windows. Exported GLBs were checked in Blender 5.3; Unity, Edge, Firefox and Safari are untested. The clay look, background and camera are not stored in the GLB. Walking soles sit about 1 cm below the floor in the GLB unless you set 高さの微調整 (height) to 0 first. Running feet end up less flat than walking feet.
 
-MIT License © Chrysant Works. Bundled: three.js (MIT), meshoptimizer decoder (MIT), Draco decoder (Apache 2.0).
+MIT License © Chrysant Works. Bundled: three.js (MIT), three-drape (cloth, Apache 2.0), meshoptimizer decoder (MIT), Draco decoder (Apache 2.0).

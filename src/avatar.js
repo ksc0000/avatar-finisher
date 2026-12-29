@@ -86,13 +86,13 @@ export class Avatar {
 
   pose( t ) {
     this.root.position.copy( this.base ); this.root.rotation.set( 0, 0, 0 );
-    if ( ! this.clip ) return this.idle( t );
+    if ( ! this.clip ) { this.idle( t ); this.after?.(); return; }
     this.feet.restore(); this.mixer.setTime( t % this.clip.duration ); this.feet.correct();
     if ( this.hips ) { // stay on the turntable: cancel most of the horizontal travel
       this.root.updateMatrixWorld( true ); const p = this.hips.getWorldPosition( new THREE.Vector3() ); this.root.parent?.worldToLocal( p );
       this.root.position.x += ( this.restHips.x - p.x ) * 0.85; this.root.position.z += ( this.restHips.z - p.z ) * 0.85;
     }
-    this.ground();
+    this.ground(); this.after?.(); // after: the skirt moves the arms out of its way
   }
   // height of the lowest sole in the current pose
   soleHeight( share ) {

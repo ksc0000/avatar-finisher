@@ -27,7 +27,7 @@ function converter( w, h ) {
   };
 }
 
-/** draw( i ) must paint frame i on the canvas synchronously. Returns a Blob, or null when signal.stop is set. */
+/** draw( i ) paints frame i on the canvas; it may be async. Returns a Blob, or null when signal.stop is set. */
 export async function encodeVideo( { canvas, width, height, fps, frames, codec, draw, signal, onProgress } ) {
   const samples = [], limited = converter( width, height ); let config = null, failed = null;
   const encoder = new VideoEncoder( { error: ( e ) => { failed = e; }, output: ( chunk, meta ) => {
@@ -38,7 +38,7 @@ export async function encodeVideo( { canvas, width, height, fps, frames, codec, 
     encoder.configure( codec );
     for ( let i = 0; i < frames; i ++ ) {
       if ( signal.stop ) return null; if ( failed ) throw failed;
-      draw( i ); const frame = new VideoFrame( limited( canvas ), { format: 'I420', codedWidth: width, codedHeight: height, colorSpace: LIMITED, timestamp: Math.round( i * 1e6 / fps ), duration: Math.round( 1e6 / fps ) } );
+      await draw( i ); const frame = new VideoFrame( limited( canvas ), { format: 'I420', codedWidth: width, codedHeight: height, colorSpace: LIMITED, timestamp: Math.round( i * 1e6 / fps ), duration: Math.round( 1e6 / fps ) } );
       encoder.encode( frame, { keyFrame: i % ( fps * 2 ) === 0 } ); frame.close();
       do await new Promise( ( r ) => setTimeout( r, 0 ) ); while ( encoder.encodeQueueSize > 4 && ! failed );
       onProgress( ( i + 1 ) / frames );
