@@ -29,7 +29,7 @@ export function makeRig() {
       track( b + 2, 'rotation', ( a ) => turn( s( a ) * 0.3 + 0.22, side * 0.45 ), 'VEC4' ); track( b + 3, 'rotation', () => turn( - 0.35 ), 'VEC4' ); } );
     return { name, samplers, channels };
   };
-  const json = { asset: { version: '2.0', generator: 'avatar-finisher test rig' }, scene: 0, scenes: [ { nodes: [ 0, BONES.length ] } ],
+  const json = { asset: { version: '2.0', generator: 'test rig' }, scene: 0, scenes: [ { nodes: [ 0, BONES.length ] } ],
     nodes: [ ...BONES.map( ( [ name, , at ], b ) => { const children = BONES.flatMap( ( x, i ) => x[ 1 ] === b ? [ i ] : [] ); return { name, translation: at, ...( children.length ? { children } : {} ) }; } ), { name: 'Body', mesh: 0, skin: 0 } ],
     meshes: [ { primitives: [ prim ] } ], skins: [ { joints: BONES.map( ( _, i ) => i ), inverseBindMatrices: inverse, skeleton: 0 } ], materials: [ { pbrMetallicRoughness: { baseColorFactor: [ 0.8, 0.6, 0.4, 1 ], metallicFactor: 0 } } ],
     animations: [ walk( 'Walking', 1, 0 ), walk( 'Running', 0.6, 0.25 ) ], accessors, bufferViews: views, buffers: [ { byteLength: size } ] };

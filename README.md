@@ -1,56 +1,99 @@
-# 3Dキャラ仕上げ（avatar-finisher・仮の名前）
+# avatar-finisher（3Dキャラ仕上げ）
 
-AIで作った3Dキャラ（GLBファイル）をブラウザに入れて、足の崩れを直し、動画や画像にする道具です。
-ファイルはこのPCの外に送られません。
+**AIで作った3Dキャラは、歩かせると足がぐにゃっとつぶれがちです。その足を直して、動画・背景が透明な画像・3Dファイル（GLB）にする道具です。**
 
-## 使い方
+ブラウザで動きます。ファイルはこのPCの外に送られません。無料です（MIT）。
 
-Python 3 と、新しい Chrome か Edge が必要です。ほかに入れるものはありません。
+![足の直す前と直した後](docs/images/walk.gif)
 
-```
+- **足を直す** … ボタンを1回押すと、足裏の傾き、つま先の折れ、丸い足のゆがみなどを自動で合わせます
+- **見た目を変える** … 元のまま、または粘土風。背景は粘土の台か、好きな色の無地
+- **書き出す** … 動画（MP4）、背景が透明なPNG、足を直したGLB
+
+![見た目と背景の組み合わせ](docs/images/looks.jpg)
+
+試したモデルの一部です。体型がちがっても、同じボタンで合わせています。
+
+![試したキャラ](docs/images/characters.jpg)
+
+足をついている間の足裏の傾き（歩き、左右の大きい方）は、こう変わりました。0° が平らです。
+
+| | ペンギン | 雪男 | 竜の戦士 | ロボット | 探検家 |
+|---|---|---|---|---|---|
+| 直す前 | 14.9° | 9.8° | 7.7° | 7.9° | 12.2° |
+| 直した後 | 2.4° | 1.4° | 0.8° | 1.3° | 2.1° |
+
+## 始め方
+
+Python 3 と Chrome が必要です。ほかに入れるものはありません。このフォルダで次を実行すると、ブラウザが開きます。
+
+```bash
 python serve.py
 ```
 
-ブラウザが開いたら、GLBファイルをドロップします。
+## 使い方
 
-1. **動き**を選ぶ
+![画面](docs/images/ui.jpg)
+
+1. GLBファイルを画面にドロップして、**動き**を選ぶ
 2. **自動で合わせる**を押す（「直す前」「直した後」で見くらべられます）
-3. **見た目**を「元のまま」か「粘土」にする
-4. **背景**を「粘土の台」か「無地」（好きな色）にする
-5. 縦・横・正方形を選んで**動画を書き出す**。または**今のポーズを背景透明のPNGで保存**
-6. ほかのソフトで使うなら**足を直したモデルをGLBで保存**（先に「すべての動きを自動で合わせる」を押すと、全部の動きが直ります）
+3. **見た目**と**背景**を選ぶ
+4. 縦・横・正方形を選んで**動画を書き出す**。画像なら**今のポーズを背景透明のPNGで保存**
+5. ほかのソフトで使うなら**足を直したモデルをGLBで保存**（先に「すべての動きを自動で合わせる」を押すと、全部の動きが直ります）
 
-キャラは画面いっぱいに自動で写ります。動きの間ずっと、はみ出さない大きさです。「キャラの大きさ」かマウスのホイールで変えられます。右ドラッグで位置を動かすと、自動はオフになります。
+キャラは、動きの間ずっとはみ出さない大きさで自動で写ります。「キャラの大きさ」かマウスのホイールで変えられます。右ドラッグで位置を動かすと、自動はオフになります。
 
-## できること
+## 書き出すもの
 
-- 足の直し：足裏の傾き、つま先の折れ、足首の傾き、足先の向き、丸い足のゆがみ、地面との高さ。設定は動きごとに別です
-- 動画：MP4（1080×1920、1920×1080、1080×1080）。1コマずつ描いて作るので、PCが遅くてもコマ落ちしません。動きの最後と最初がつながります。H.264 が使えないブラウザでは VP9 になります
-- 画像：背景が透明なPNG
-- モデル：足の直しを動きに焼き込んだGLB。元のファイルの形・骨・画像のデータはそのまま残し、足首・つま先・腰の高さの動きだけを1秒60コマで書き足します
+- **動画**：MP4（1080×1920、1920×1080、1080×1080）。1コマずつ描いて作るので、PCが遅くてもコマ落ちしません。動きの最後と最初がつながります。H.264 が使えないブラウザでは VP9 になります。音は付きません
+- **画像**：背景が透明なPNG
+- **GLB**：足の直しを動きに焼き込んだモデル。元の形・骨・画像のデータはそのまま残し、足首・つま先・腰の高さの動きだけを1秒60コマで書き足します
 
-## 保存したGLBに入らないもの
+## 注意と限界
 
-- 粘土の見た目、ゆらぎ、コマ数、背景、影、カメラ、回転。これらはこの道具の画面と動画だけのものです
-- 「足先をひとかたまりにする」の値は、モデル全体で1つしか持てません。動きごとに違うときは、一番大きい値が全部の動きに使われます
-- 歩きでは、足裏が地面に約1cm沈みます（粘土の台に合わせた高さ）。平らな床に置くときは、保存する前に「高さの微調整」を0にしてください
-
-Blender 5.3 で読み込み、元のモデルと同じ精度で動くことを確認しています。Unity では試していません。
-
-## できないこと・注意
-
-- 左右の靴がつながっているなど、元の形そのものの崩れは直せません（見つけたときは画面で知らせます）
-- 走る動きは、歩きほど足裏が平らになりません
-- 骨（ボーン）と動きが入っていないファイルは、足を直せません（表示と書き出しはできます）
+- 試したのは Meshy で作ったGLBだけです。ほかのサービスのファイルは試していません
 - キャラが正面（+Z）を向いて立っているモデルを前提にしています
+- 確認したブラウザは Chrome だけです（Windows）。Edge、Firefox、Safari は試していません
+- 保存したGLBは Blender 5.3 で確認しました。Unity では試していません
+- 粘土の見た目、背景、影、カメラ、回転は、GLBには入りません。この道具の画面・動画・画像だけのものです
+- 保存したGLBでは、歩きの足裏が地面に約1cm沈みます（粘土の台に合わせた高さ）。平らな床に置くときは、保存する前に「高さの微調整」を0にしてください
+- 「足先をひとかたまりにする」の値は、モデル全体で1つしか持てません。動きごとに違うときは、一番大きい値が全部の動きに使われます
+- 走る動きは、歩きほど足裏が平らになりません
+- 左右の靴がつながっているなど、元の形そのものの崩れは直せません（見つけたときは画面で知らせます）
+- 骨（ボーン）と動きが入っていないファイルは、足を直せません（表示と書き出しはできます）
 - 「自動で合わせる」は目安です。今より悪くなると分かったときは、足を元のままにします。合わないときは「こまかく調整」を使ってください
-- 動画に音は付きません
 
 ## 動作チェック
 
 `python serve.py` で開いたあと、同じアドレスの `/tests/index.html` を開くと、箱でできた人形を使って、足の直し・GLBの保存・画面の収まりを調べます。
 
+## 作例画像について
+
+`docs/images/` のキャラは Meshy で作ったものです。画像はこの道具で書き出し、並べて文字を足しました。モデルのファイルは入っていません。
+
 ## ライセンス
 
-MIT（[LICENSE](LICENSE)）。同梱しているもの：three.js 0.170（MIT、`vendor/three/LICENSE`）、meshoptimizer のデコーダー（MIT）、Draco のデコーダー（Apache License 2.0、`vendor/three/examples/jsm/libs/draco/LICENSE`）。
-キャラクターのモデルは入っていません。
+MIT License © Chrysant Works（[LICENSE](LICENSE)）
+
+同梱しているもの：
+
+- three.js 0.170 … MIT（`vendor/three/LICENSE`）
+- meshoptimizer のデコーダー … MIT
+- Draco のデコーダー … Apache License 2.0（`vendor/three/examples/jsm/libs/draco/LICENSE`）
+
+---
+
+## English
+
+**AI-generated 3D characters often walk with crumpled feet. This tool flattens them, then exports video, transparent PNG or a fixed GLB.** It runs in your browser and your files never leave your PC. The interface is in Japanese.
+
+You need Python 3 and Chrome. Run `python serve.py`, then:
+
+1. Drop a GLB file on the page and pick a motion (動き)
+2. Press 自動で合わせる (auto-fix) and compare 直す前 / 直した後 (before / after)
+3. Pick a look (見た目: original or clay) and a background (背景: clay stage or plain colour)
+4. Export MP4 (動画を書き出す), a transparent PNG (PNGで保存) or a fixed GLB (GLBで保存)
+
+Limits: tested only with GLB files made with Meshy, facing +Z, in Chrome on Windows. Exported GLBs were checked in Blender 5.3; Unity, Edge, Firefox and Safari are untested. The clay look, background and camera are not stored in the GLB. Walking soles sit about 1 cm below the floor in the GLB unless you set 高さの微調整 (height) to 0 first. Running feet end up less flat than walking feet.
+
+MIT License © Chrysant Works. Bundled: three.js (MIT), meshoptimizer decoder (MIT), Draco decoder (Apache 2.0).
