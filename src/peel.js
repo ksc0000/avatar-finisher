@@ -10,7 +10,7 @@ const middle = ( L ) => L.sort( ( a, b ) => a - b )[ L.length >> 1 ];
 /** marks: the eight points around the eyes (rest space). -> { keep: [ Uint8Array per part ], skin, hair, eyes } */
 export function peel( avatar, marks ) {
   const head = avatar.head, eyeY = marks.reduce( ( s, m ) => s + m[ 1 ], 0 ) / 8, xs = marks.map( ( m ) => m[ 0 ] ), left = Math.min( ...xs ), right = Math.max( ...xs ), cx = ( left + right ) / 2, span = right - left, front = Math.max( ...marks.map( ( m ) => m[ 2 ] ) ), tall = Math.max( ...marks.map( ( m ) => m[ 1 ] ) ) - Math.min( ...marks.map( ( m ) => m[ 1 ] ) );
-  const under = new Set(); head.traverse( ( o ) => under.add( o ) ); const out = { keep: [], like: [], eyeY, span, cx, front, tall }, tris = [], cheek = [ [], [], [] ], back = [];
+  const under = new Set(); head.traverse( ( o ) => under.add( o ) ); const out = { keep: [], like: [], pale: [], eyeY, span, cx, front, tall }, tris = [], cheek = [ [], [], [] ], back = [];
   for ( const p of avatar.parts ) {
     const g = p.sourceGeometry, R = g.attributes.aRest, I = g.attributes.skinIndex, W = g.attributes.skinWeight, uv = g.attributes.uv, ix = g.index.array, B = p.mesh.skeleton.bones, n = ix.length / 3, at = pixels( p.map ), T = { n, ix, R, mine: new Uint8Array( n ), hand: new Uint8Array( n ), col: new Array( n ), mid: new Float32Array( n * 3 ) }; tris.push( T );
     for ( let t = 0; t < n; t ++ ) {
@@ -48,7 +48,7 @@ export function peel( avatar, marks ) {
     for ( let t = 0; t < T.n; t ++ ) if ( keep[ t ] ) { const a = root( pid[ T.ix[ t * 3 ] ] ); for ( const k of [ 1, 2 ] ) { const b = root( pid[ T.ix[ t * 3 + k ] ] ); if ( a !== b ) up[ b ] = a; } }
     for ( let t = 0; t < T.n; t ++ ) if ( keep[ t ] ) { const a = root( pid[ T.ix[ t * 3 ] ] ); count.set( a, ( count.get( a ) || 0 ) + 1 ); if ( near( T.col[ t ] ) ) like.set( a, ( like.get( a ) || 0 ) + 1 ); }
     for ( let t = 0; t < T.n; t ++ ) if ( keep[ t ] ) { const a = root( pid[ T.ix[ t * 3 ] ] ), c = count.get( a ); if ( c < T.n * 0.02 && ( T.mine[ t ] || ( like.get( a ) || 0 ) > c * 0.4 ) ) keep[ t ] = 0; }
-    out.keep.push( keep ); out.like.push( Uint8Array.from( T.col, ( c ) => Math.hypot( c[ 1 ] - hair[ 1 ], c[ 2 ] - hair[ 2 ] ) < 0.07 ? 1 : 0 ) ); // like: of the colour of the hair, in light or shade
+    out.pale.push( Float32Array.from( T.col, ( c ) => c[ 0 ] - skin[ 0 ] ) ); out.keep.push( keep ); out.like.push( Uint8Array.from( T.col, ( c ) => Math.hypot( c[ 1 ] - hair[ 1 ], c[ 2 ] - hair[ 2 ] ) < 0.07 ? 1 : 0 ) ); // like: of the colour of the hair, in light or shade
   }
   out.gap = gap; return out;
 }

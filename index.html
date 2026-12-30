@@ -41,6 +41,17 @@
         <label>風の向き<select id="swayDir"><option value="front">前から</option><option value="side">横から</option><option value="back">後ろから</option></select></label>
       </div></div>
     </section>
+    <section id="wigBox"><h2>髪型を変える（試作）</h2>
+      <div class="seg three" id="wigStyle" role="group" aria-label="髪型"></div>
+      <div id="wig" hidden>
+        <span>前髪</span><div class="seg" id="wigFringe" role="group" aria-label="前髪"></div>
+        <div class="line"><label>髪の色<input type="color" id="wigColor"></label><label id="wigTieBox">髪ゴムの色<input type="color" id="wigTie"></label></div>
+        <label>長さ<input type="range" id="wigLong" min="40" max="160" step="10"></label>
+        <button type="button" class="wide" id="wigOff">元の髪に戻す</button>
+      </div>
+      <small id="wigHint">元の髪を外して、新しい髪をかぶせます。目の位置が決まっていないときは、先に8か所のクリックが必要です。帽子や頭の飾りも外れます。</small>
+      <p id="wigMsg" role="status"></p>
+    </section>
     <section id="skirtBox"><h2>スカート（試作）</h2>
       <label class="check"><input type="checkbox" id="skirtOn">揺れるスカートを着せる</label>
       <div id="skirt" hidden>
