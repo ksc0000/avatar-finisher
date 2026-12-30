@@ -1,0 +1,135 @@
+// Blinking and simple expressions for painted anime eyes. No new picture is added: the character's own lashes slide down
+// and the skin above them stretches, like a lid. Everything is worked out on the plate (a straight-on picture of the face)
+// and shown on the model wherever the surface lies on the face, so hair in front of an eye stays in front.
+import * as THREE from 'three';
+import { facePlate } from './plate.js';
+
+const clamp = ( v, a, b ) => Math.min( b, Math.max( a, v ) ), sm = ( t ) => { t = clamp( t, 0, 1 ); return t * t * ( 3 - 2 * t ); };
+const median = ( a ) => a.sort( ( p, q ) => p - q )[ a.length >> 1 ];
+const mix = ( a, b, t ) => a + ( b - a ) * t;
+const blur = ( a, r ) => { for ( let p = 0; p < 2; p ++ ) a = a.map( ( _, i ) => { let s = 0, n = 0; for ( let k = Math.max( 0, i - r ); k <= Math.min( a.length - 1, i + r ); k ++ ) { s += a[ k ]; n ++; } return s / n; } ); return a; };
+
+const calm = ( a, r ) => a.map( ( _, i ) => median( a.slice( Math.max( 0, i - r ), i + r + 1 ) ) ); // drops short spikes
+
+/** least squares z = f( x, y ) of second order through the skin, leaving out what stands off it (hair, glasses) */
+function surface( P, cx, cy, r ) {
+  const { W, H, data } = P, pts = []; for ( let y = Math.max( 0, cy - r ); y < Math.min( H, cy + r ); y += 3 ) for ( let x = Math.max( 0, cx - r ); x < Math.min( W, cx + r ); x += 3 ) { const z = data[ ( y * W + x ) * 4 + 3 ]; if ( z > - 5 ) pts.push( [ ( x - cx ) / r, ( y - cy ) / r, z ] ); }
+  const row = ( u, v ) => [ 1, u, v, u * u, u * v, v * v ]; let f = [ median( pts.map( ( p ) => p[ 2 ] ) ), 0, 0, 0, 0, 0 ]; const at = ( u, v ) => row( u, v ).reduce( ( s, a, i ) => s + a * f[ i ], 0 );
+  const px = P.box[ 2 ] / W; for ( const lim of [ 0.5, 0.3, 0.2, 0.12, 0.08, 0.06, 0.06 ] ) {
+    const M = Array.from( { length: 6 }, () => new Float64Array( 7 ) ); for ( const [ u, v, z ] of pts ) { const e = z - at( u, v ); if ( e > lim * r * px || e < - lim * 2 * r * px ) continue; const a = row( u, v ); for ( let i = 0; i < 6; i ++ ) { for ( let j = 0; j < 6; j ++ ) M[ i ][ j ] += a[ i ] * a[ j ]; M[ i ][ 6 ] += a[ i ] * z; } }
+    for ( let i = 0; i < 6; i ++ ) M[ i ][ i ] += 1e-3; for ( let i = 0; i < 6; i ++ ) { const d = M[ i ][ i ]; for ( let j = i; j < 7; j ++ ) M[ i ][ j ] /= d; for ( let k = 0; k < 6; k ++ ) if ( k !== i ) { const m = M[ k ][ i ]; for ( let j = i; j < 7; j ++ ) M[ k ][ j ] -= m * M[ i ][ j ]; } } f = M.map( ( m ) => m[ 6 ] );
+  }
+  const fit = ( x, y ) => at( ( x - cx ) / r, ( y - cy ) / r ); fit.f = f; return fit;
+}
+
+
+const VERT = [ '#include <common>', '#include <common>\nattribute vec3 aRest; varying vec3 vEye;' ], VERT2 = [ '#include <begin_vertex>', '#include <begin_vertex>\nvEye = aRest;' ];
+const FRAG = /* glsl */ `
+varying vec3 vEye; uniform sampler2D tPlate, tBare, tLids; uniform vec4 uEyeBox; uniform float uFit[ 12 ], uOff; uniform vec4 uShut; uniform mat3 uHeadTurn; float eyeSmooth = 0.0; vec3 eyeUp = vec3( 0.0, 0.0, 1.0 ); // shut: left, right, smile, on
+// the colour of this spot of the face while the lids move; w: how much of it to use
+vec4 eyeColour( vec3 p ) {
+  vec2 q = ( p.xy - uEyeBox.xy ) / uEyeBox.zw; if ( uShut.w < 0.5 || q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0 ) return vec4( 0.0 );
+  vec4 a = texture2D( tLids, vec2( q.x, 0.125 ) ), b = texture2D( tLids, vec2( q.x, 0.375 ) ), c = texture2D( tLids, vec2( q.x, 0.625 ) ); // lash top, lash foot, lower line, right eye? | shut, smile, sky, ground | fade, centre x, centre y, radius
+  float k = mix( uShut.x, uShut.y, step( 0.5, a.w ) ) * c.x; if ( k <= 0.001 ) return vec4( 0.0 );
+  vec2 u = ( q - c.yz ) * vec2( uEyeBox.z / uEyeBox.w, 1.0 ) / c.w; int o = a.w > 0.5 ? 6 : 0;
+  float z = uFit[ o ] + uFit[ o + 1 ] * u.x + uFit[ o + 2 ] * u.y + uFit[ o + 3 ] * u.x * u.x + uFit[ o + 4 ] * u.x * u.y + uFit[ o + 5 ] * u.y * u.y, d = p.z - z;
+  if ( d < - 6.0 * uOff || d > uOff && texture2D( tPlate, q ).a < 0.5 ) return vec4( 0.0 ); // the back of the head, or hair in front
+  float shut = mix( b.x, b.y, uShut.z ), L = mix( a.y, shut, k ), top = L + ( a.x - a.y ) * mix( 1.0, 0.72, k ), low = mix( a.z, shut, smoothstep( 0.45, 1.0, k ) ), y = q.y, f = 0.7 * fwidth( y ) + 1e-5;
+  if ( y >= b.z || y <= b.w ) return vec4( 0.0 );
+  // the lid is as round as the face: what was modelled of the open eye must not show through
+  float edge = smoothstep( 0.0, 0.2, ( b.z - y ) / ( b.z - b.w ) ) * smoothstep( 0.0, 0.2, ( y - b.w ) / ( b.z - b.w ) ); eyeSmooth = edge * smoothstep( 0.1, 0.8, k ); float rr = c.w * uEyeBox.w;
+  eyeUp = normalize( vec3( - ( uFit[ o + 1 ] + 2.0 * uFit[ o + 3 ] * u.x + uFit[ o + 4 ] * u.y ) / rr, - ( uFit[ o + 2 ] + uFit[ o + 4 ] * u.x + 2.0 * uFit[ o + 5 ] * u.y ) / rr, 1.0 ) );
+  // open eye, then the bare lids above and below, then the lash on the edge of the upper one
+  vec3 bare = texture2D( tBare, q ).rgb, col = texture2D( tPlate, q ).rgb; float lid = smoothstep( L - f, L + f, y );
+  col = mix( col, bare, max( lid, 1.0 - smoothstep( low - f, low + f, y ) ) ); vec4 lash = texture2D( tPlate, vec2( q.x, mix( a.y, a.x, clamp( ( y - L ) / max( 1e-5, top - L ), 0.0, 1.0 ) ) ) );
+  col = mix( col, lash.rgb, lid * ( 1.0 - smoothstep( top - f, top + f, y ) ) );
+  return vec4( col, smoothstep( 0.0, 0.08, k ) * edge );
+}
+`;
+
+/** fills the marked pixels of an RGBA picture smoothly from around them: averages in ever coarser copies, then back up */
+function bareFace( px, W, H, gone ) {
+  let L = { w: W, h: H, c: new Float32Array( W * H * 4 ) }; for ( let i = 0; i < W * H; i ++ ) if ( ! gone[ i ] ) { for ( let k = 0; k < 3; k ++ ) L.c[ i * 4 + k ] = px[ i * 4 + k ]; L.c[ i * 4 + 3 ] = 1; } const all = [ L ];
+  while ( L.w > 2 && L.h > 2 ) { const w = L.w + 1 >> 1, h = L.h + 1 >> 1, c = new Float32Array( w * h * 4 ); for ( let y = 0; y < L.h; y ++ ) for ( let x = 0; x < L.w; x ++ ) { const i = ( y * L.w + x ) * 4, o = ( ( y >> 1 ) * w + ( x >> 1 ) ) * 4; for ( let k = 0; k < 4; k ++ ) c[ o + k ] += L.c[ i + k ] * ( k < 3 ? L.c[ i + 3 ] : 1 ); } for ( let i = 0; i < c.length; i += 4 ) if ( c[ i + 3 ] ) { for ( let k = 0; k < 3; k ++ ) c[ i + k ] /= c[ i + 3 ]; c[ i + 3 ] = 1; } all.push( L = { w, h, c } ); }
+  for ( let n = all.length - 2; n >= 0; n -- ) { const a = all[ n ], b = all[ n + 1 ]; for ( let y = 0; y < a.h; y ++ ) for ( let x = 0; x < a.w; x ++ ) { const i = ( y * a.w + x ) * 4; if ( a.c[ i + 3 ] ) continue; const u = clamp( x / 2 - 0.25, 0, b.w - 1 ), v = clamp( y / 2 - 0.25, 0, b.h - 1 ), p = Math.floor( u ), q = Math.floor( v ), p1 = Math.min( b.w - 1, p + 1 ), q1 = Math.min( b.h - 1, q + 1 ), g = u - p, t = v - q; for ( let k = 0; k < 3; k ++ ) a.c[ i + k ] = mix( mix( b.c[ ( q * b.w + p ) * 4 + k ], b.c[ ( q * b.w + p1 ) * 4 + k ], g ), mix( b.c[ ( q1 * b.w + p ) * 4 + k ], b.c[ ( q1 * b.w + p1 ) * 4 + k ], g ), t ); } }
+  const out = new Uint8Array( W * H * 4 ).fill( 255 ); for ( let i = 0; i < W * H; i ++ ) for ( let k = 0; k < 3; k ++ ) out[ i * 4 + k ] = all[ 0 ].c[ i * 4 + k ]; return out;
+}
+
+/** grows the marked pixels ( to = 1 ) or the free ones ( to = 0 ) by n */
+function spread( a, W, H, x0, x1, n, to ) { for ( const dx of [ 1, W ] ) { const was = a.slice(); for ( let y = n; y < H - n; y ++ ) for ( let x = Math.max( n, x0 ); x <= Math.min( W - 1 - n, x1 ); x ++ ) { const i = y * W + x; if ( was[ i ] === to ) for ( let k = - n; k <= n; k ++ ) a[ i + k * dx ] = to; } } }
+
+/** a rounded line through both corners and the middle of a lid */
+function arch( l, m, r ) { return ( x ) => { const e = x < m[ 0 ] ? l : r, t = clamp( ( x - m[ 0 ] ) / ( e[ 0 ] - m[ 0 ] || 1 ), 0, 1 ); return e[ 1 ] + ( m[ 1 ] - e[ 1 ] ) * ( 1 - t ** 2.2 ) ** 0.6; }; }
+
+/** marks: two eyes, each [ left corner, right corner, middle of the upper lid, middle of the lower lid ] in rest space */
+export class Eyes {
+  constructor( avatar, renderer, marks ) {
+    this.avatar = avatar; this.marks = marks = [ ...marks ].sort( ( a, b ) => a[ 0 ][ 0 ] - b[ 0 ][ 0 ] ); this.done = [];
+    const all = marks.flat(), xs = all.map( ( p ) => p[ 0 ] ), ys = all.map( ( p ) => p[ 1 ] ), w = Math.max( ...xs ) - Math.min( ...xs ), x0 = Math.min( ...xs ) - w * 0.2, tall = this.tall = Math.max( ...marks.map( ( m ) => m[ 2 ][ 1 ] - m[ 3 ][ 1 ] ) ), y0 = Math.min( ...ys ) - tall * 1.1, box = this.box = [ x0, y0, w * 1.4, Math.max( ...ys ) + tall * 1.5 - y0 ];
+    const P = facePlate( renderer, avatar.parts.map( ( p ) => ( { geometry: p.sourceGeometry, map: p.map } ) ).filter( ( p ) => p.map ), box, 1024 ); this.off = w * 0.03; this.read( P );
+    this.state = { value: new THREE.Vector4( 0, 0, 0, 1 ) }; this.lids = new THREE.DataTexture( Uint16Array.from( this.table, THREE.DataUtils.toHalfFloat ), P.W, 4, THREE.RGBAFormat, THREE.HalfFloatType ); this.lids.minFilter = this.lids.magFilter = THREE.LinearFilter; this.lids.needsUpdate = true;
+    this.uniforms = { tLids: { value: this.lids }, uEyeBox: { value: new THREE.Vector4( ...box ) }, uFit: { value: this.fits.flat() }, uOff: { value: this.off }, uShut: this.state, uHeadTurn: { value: new THREE.Matrix3() } };
+    const holder = this.holder = avatar.head ?? avatar.root; avatar.root.updateMatrixWorld( true ); this.still = new THREE.Matrix4().extractRotation( new THREE.Matrix4().copy( avatar.root.matrixWorld ).invert().multiply( holder.matrixWorld ) ).invert(); this.plates = {};
+    this.plate = ( name, part ) => { // one picture per look, with hair taken out
+      if ( this.plates[ name ] ) return this.plates[ name ]; const src = name === 'original' ? P : facePlate( renderer, avatar.parts.map( ( p ) => ( { geometry: p.sourceGeometry, map: p.baked?.color ?? p.map } ) ).filter( ( p ) => p.map ), box, 1024 ), out = new Uint8Array( P.W * P.H * 4 ), skins = this.eyes.map( ( e ) => this.skin( src, e ) );
+      for ( let i = 0; i < P.W * P.H; i ++ ) { const hair = this.hair[ i ], s = skins[ i % P.W > this.split ? 1 : 0 ]; for ( let c = 0; c < 3; c ++ ) out[ i * 4 + c ] = 255 * clamp( hair ? s[ c ] : src.data[ i * 4 + c ], 0, 1 ); out[ i * 4 + 3 ] = hair ? 0 : 255; }
+      const make = ( data ) => { const t = new THREE.DataTexture( data, P.W, P.H ); t.colorSpace = name === 'original' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return { value: t }; };
+      return this.plates[ name ] = { tPlate: make( out ), tBare: make( bareFace( out, P.W, P.H, this.gone ) ) };
+    };
+  }
+  skin( P, e ) { // the usual colour just above and below the eye
+    const S = [ [], [], [] ]; for ( let x = e.a; x <= e.b; x += 2 ) for ( const y of [ e.low[ x ] - e.h * 0.25, e.low[ x ] - e.h * 0.35, e.top[ x ] + e.h * 0.15 ] ) { const i = Math.round( clamp( y, 0, P.H - 1 ) ) * P.W + x; if ( ! this.hair?.[ i ] ) for ( let c = 0; c < 3; c ++ ) S[ c ].push( P.data[ i * 4 + c ] ); }
+    return S.map( ( a ) => a.length ? median( a ) : 0.8 );
+  }
+  read( P ) {
+    const { W, H, data, box } = P, s = W / box[ 2 ], px = ( p ) => [ ( p[ 0 ] - box[ 0 ] ) * s, ( p[ 1 ] - box[ 1 ] ) * s ], lum = ( i ) => 0.3 * data[ i * 4 ] + 0.59 * data[ i * 4 + 1 ] + 0.11 * data[ i * 4 + 2 ], far = ( i, c ) => Math.hypot( data[ i * 4 ] - c[ 0 ], data[ i * 4 + 1 ] - c[ 1 ], data[ i * 4 + 2 ] - c[ 2 ] );
+    const T = this.table = new Float32Array( W * 16 ), hair = new Uint8Array( W * H ); this.fits = []; const M = this.marks.map( ( m ) => m.map( px ) ); this.split = ( M[ 0 ][ 1 ][ 0 ] + M[ 1 ][ 0 ][ 0 ] ) / 2;
+    this.eyes = M.map( ( [ l, r, t, b ], k ) => {
+      const upper = arch( l, t, r ), lower = arch( l, b, r ), wide = r[ 0 ] - l[ 0 ], h = t[ 1 ] - b[ 1 ], a = Math.ceil( l[ 0 ] ), z = Math.floor( r[ 0 ] ), cx = Math.round( ( l[ 0 ] + r[ 0 ] ) / 2 ), cy = Math.round( ( t[ 1 ] + b[ 1 ] ) / 2 ), R = Math.round( wide * 0.75 ), fit = surface( P, cx, cy, R );
+      this.fits.push( fit.f ); const from = k ? Math.ceil( this.split ) : 0, to = k ? W - 1 : Math.floor( this.split ), off = this.off, e = { a, b: z, h, top: new Array( W ), foot: new Array( W ), low: new Array( W ) };
+      // colours of the skin and of the lash, from around the marks
+      for ( let x = a; x <= z; x ++ ) { e.low[ x ] = lower( x ); e.top[ x ] = upper( x ) + h * 0.3; } const skin = this.skin( P, e ), sl = 0.3 * skin[ 0 ] + 0.59 * skin[ 1 ] + 0.11 * skin[ 2 ], D = [ [], [], [] ]; e.skin = skin; e.sl = sl;
+      const spot = ( x, y ) => Math.round( clamp( y, 0, H - 1 ) ) * W + clamp( Math.round( x ), 0, W - 1 );
+      for ( let x = a; x <= z; x ++ ) for ( let y = 0; y < h * 0.4; y ++ ) { const i = spot( x, upper( x ) + y ); if ( lum( i ) < sl * 0.4 ) for ( let c = 0; c < 3; c ++ ) D[ c ].push( data[ i * 4 + c ] ); } const ink = D[ 0 ].length ? D.map( median ) : [ 0.1, 0.08, 0.08 ];
+      // what stands off the face is hair (or glasses), unless it is a lash
+      for ( let y = 0; y < H; y ++ ) for ( let x = from; x <= to; x ++ ) {
+        const i = y * W + x, up = data[ i * 4 + 3 ] - fit( x, y ); if ( up < off || up < 2 * off && far( i, skin ) < 0.12 ) continue;
+        const u = y - upper( clamp( x, l[ 0 ], r[ 0 ] ) ); if ( up < 3.5 * off && u > - h * 0.8 && u < h * 0.75 && x > l[ 0 ] - wide * 0.45 && x < r[ 0 ] + wide * 0.45 && far( i, ink ) < 0.35 ) continue; hair[ i ] = 1;
+      }
+      spread( hair, W, H, from, to, 4, 0 ); spread( hair, W, H, from, to, 7, 1 ); // thin rims belong to the lash; real hair grows a little, to cover its soft edge
+      // foot and top of the lash, and the line under the eye, column by column
+      const more = Math.round( wide * 0.35 ), A = Math.max( from, a - more ), Z = Math.min( to, z + more ), foot = [], thick = [], under = [], dark = ( x, y ) => lum( spot( x, y ) ) < sl * 0.45; for ( let x = A; x <= Z; x ++ ) {
+        const g0 = upper( x ); let y = g0, n = 0;
+        if ( ! dark( x, g0 - h * 0.1 ) || x < a || x > z ) { y = g0 - h * 0.1; while ( n < h * 0.4 && ! ( dark( x, y + n ) && dark( x, y + n + h * 0.04 ) ) ) n ++; y = n < h * 0.4 ? y + n : g0; } // over the white of the eye the lash is easy to find
+        foot.push( y ); let v = y, gap = 0, last = y; for ( ; v < y + h * 0.75; v ++ ) { const i = spot( x, v ); if ( hair[ i ] ) break; if ( far( i, skin ) > 0.17 && lum( i ) < sl * 0.8 ) { last = v; gap = 0; } else if ( ++ gap > h * 0.05 ) break; } thick.push( last - y + h * 0.02 );
+        const d = lower( x ); let g = 0, end = d; for ( v = d; v > d - h * 0.32; v -- ) { if ( far( spot( x, v ), skin ) > 0.12 ) { end = v; g = 0; } else if ( ++ g > h * 0.05 ) break; } under.push( end - h * 0.03 );
+      }
+      const q = Math.max( 2, Math.round( wide * 0.02 ) ), F = blur( calm( foot, q * 2 ), q ), usual = median( thick.slice( a - A, z - A + 1 ) ), N = blur( calm( thick, q * 2 ).map( ( v ) => Math.min( v, usual * 1.5 ) ), q ), U = blur( under, q ), yb = b[ 1 ], n = z - a, ends = ( t ) => [ mix( l[ 1 ], yb, t ), mix( r[ 1 ], yb, t ) ], [ p0, p1 ] = ends( 0.6 ), [ s0, s1 ] = ends( 0.55 );
+      for ( let x = from; x <= to; x ++ ) {
+        const i = clamp( x, A, Z ) - A, t = clamp( ( x - a ) / n, 0, 1 ), bow = 4 * t * ( 1 - t ), out = Math.max( 0, a - x, x - z ) / ( wide * 0.32 ), ft = F[ i ], up = ft + N[ i ], lo = Math.min( U[ i ], ft - 1 ), shut = mix( p0, p1, t ) + ( yb + h * 0.09 - ( p0 + p1 ) / 2 ) * bow, smile = mix( s0, s1, t ) + ( yb + h * 0.62 - ( s0 + s1 ) / 2 ) * bow;
+        e.top[ x ] = up; e.low[ x ] = lo; const g = Math.max( up, smile + N[ i ] ) + h * 0.8, o = x * 4; T.set( [ up / H, ft / H, lo / H, k ], o ); T.set( [ Math.min( shut, ft ) / H, smile / H, g / H, ( lo - h * 0.6 ) / H ], W * 4 + o ); T.set( [ sm( 1 - out ), cx / W, cy / H, R / H ], W * 8 + o );
+      }
+      return e;
+    } );
+    this.hair = hair; const gone = this.gone = hair.slice(); // the bare face: without hair, eyes and stray lashes
+    for ( let x = 0; x < W; x ++ ) { const k = x > this.split ? 1 : 0, e = this.eyes[ k ], [ l, r ] = M[ k ], wide = r[ 0 ] - l[ 0 ], inside = x > l[ 0 ] - wide * 0.03 && x < r[ 0 ] + wide * 0.03, by = e.h * 0.06; for ( let y = 0; y < H; y ++ ) { const i = y * W + x; if ( inside && y > e.low[ x ] - by && y < e.top[ x ] + by || far( i, e.skin ) > 0.3 || lum( i ) < e.sl * 0.72 ) gone[ i ] = 1; } }
+    spread( gone, W, H, 0, W, 3, 1 );
+  }
+  /** adds the lids to the materials in use; safe to call again */
+  wear( look ) {
+    for ( const p of this.avatar.parts ) {
+      const m = p.mats?.[ look ]; if ( ! m || ! p.map || this.done.some( ( d ) => d.m === m ) ) continue; const before = m.onBeforeCompile, key = m.customProgramCacheKey, plate = this.plate( look, p ), clay = look !== 'original';
+      m.onBeforeCompile = ( sh, r ) => {
+        before.call( m, sh, r ); Object.assign( sh.uniforms, this.uniforms, plate ); sh.vertexShader = ( clay ? sh.vertexShader.replace( '#include <common>', '#include <common>\nvarying vec3 vEye;' ) : sh.vertexShader.replace( ...VERT ) ).replace( ...VERT2 );
+        sh.fragmentShader = sh.fragmentShader.replace( '#include <common>', '#include <common>\n' + FRAG ); sh.fragmentShader = sh.fragmentShader.replace( '#include <emissivemap_fragment>', 'if ( eyeSmooth > 0.0 ) normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( uHeadTurn * eyeUp, 0.0 ) ).xyz ), eyeSmooth ) );\n#include <emissivemap_fragment>' ); const at = clay ? 'vec4 cData =' : '#include <map_fragment>';
+        sh.fragmentShader = sh.fragmentShader.replace( at, clay ? 'vec4 eyeC = eyeColour( vEye ); cTex = mix( cTex, vec4( eyeC.rgb, 0.0 ), eyeC.w );\n' + at : 'vec4 eyeC = eyeColour( vEye ); vec3 plain = diffuseColor.rgb;\n' + at + '\ndiffuseColor.rgb = mix( diffuseColor.rgb, plain * eyeC.rgb, eyeC.w );' );
+      };
+      m.customProgramCacheKey = () => key.call( m ) + '-eyes'; m.needsUpdate = true; this.done.push( { m, before, key } );
+    }
+  }
+  /** left, right: 0 open … 1 shut; smile: 0 the lids meet at the bottom … 1 they meet in an arch */
+  set( left, right = left, smile = 0 ) { this.state.value.set( left, right, smile, 1 ); }
+  /** follows the head; call before drawing */
+  follow() { this.uniforms.uHeadTurn.value.setFromMatrix4( new THREE.Matrix4().extractRotation( this.holder.matrixWorld ).multiply( this.still ) ); }
+  dispose() { for ( const { m, before, key } of this.done ) { m.onBeforeCompile = before; m.customProgramCacheKey = key; m.needsUpdate = true; } this.done = []; this.lids.dispose(); for ( const p of Object.values( this.plates ) ) { p.tPlate.value.dispose(); p.tBare.value.dispose(); } }
+}

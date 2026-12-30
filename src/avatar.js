@@ -39,7 +39,7 @@ export class Avatar {
     this.parts = meshes.map( ( mesh ) => {
       const source = Array.isArray( mesh.material ) ? mesh.material[ 0 ] : mesh.material, rest = restPositions( mesh );
       const { geometry, objPerWorld } = sculptGeometry( mesh, { iterations: 3, keep } );
-      const low = []; for ( let i = 0; i < rest.length / 3; i += 2 ) if ( rest[ i * 3 + 1 ] < HEIGHT * 0.12 ) low.push( i );
+      mesh.geometry.setAttribute( 'aRest', new THREE.BufferAttribute( rest, 3 ) ); const low = []; for ( let i = 0; i < rest.length / 3; i += 2 ) if ( rest[ i * 3 + 1 ] < HEIGHT * 0.12 ) low.push( i );
       this.feet.addSkin( mesh, mesh.geometry, rest ); this.feet.addSkin( mesh, geometry, geometry.attributes.aRest.array );
       mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
       return { mesh, source, sourceGeometry: mesh.geometry, geometry, objPerWorld, map: source.map || null, low, face: this.face };
