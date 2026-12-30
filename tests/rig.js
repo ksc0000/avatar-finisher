@@ -1,13 +1,16 @@
 // A made-up two-legged box figure with a clumsy walk (toes hang down, feet turn out), as GLB bytes. No real character needed.
 import * as THREE from 'three';
 
-const BONES = [ // name, parent, position in the parent, box [ w, h, d ], box centre
+const PLAIN = [ // name, parent, position in the parent, box [ w, h, d ], box centre
   [ 'Hips', - 1, [ 0, 0.9, 0 ], [ 0.36, 0.6, 0.22 ], [ 0, 0.3, 0 ] ],
   ...[ [ 'Left', 0.11 ], [ 'Right', - 0.11 ] ].flatMap( ( [ s, x ], k ) => [
     [ s + 'UpLeg', 0, [ x, 0, 0 ], [ 0.13, 0.42, 0.13 ], [ 0, - 0.21, 0 ] ], [ s + 'Leg', 1 + k * 4, [ 0, - 0.42, 0 ], [ 0.1, 0.4, 0.1 ], [ 0, - 0.2, 0 ] ],
     [ s + 'Foot', 2 + k * 4, [ 0, - 0.4, 0 ], [ 0.1, 0.08, 0.2 ], [ 0, - 0.04, 0.04 ] ], [ s + 'ToeBase', 3 + k * 4, [ 0, - 0.04, 0.14 ], [ 0.1, 0.05, 0.08 ], [ 0, - 0.015, 0.04 ] ] ] ),
 ];
-export function makeRig() {
+const HAIR = [ [ 'Head', 0, [ 0, 0.75, 0 ], [ 0.2, 0.22, 0.2 ], [ 0, 0.1, 0 ] ], ...[ 0, 1, 2 ].map( ( i ) => [ `Lock${ i }`, 9 + i, i ? [ 0, - 0.11, - 0.09 ] : [ 0, 0.1, - 0.15 ], [ 0.12, 0.14, 0.05 ], [ 0, - 0.07, 0 ] ] ) ];
+/** hair: with a head and a lock of three bones that no motion moves */
+export function makeRig( hair = false ) {
+  const BONES = hair ? [ ...PLAIN, ...HAIR ] : PLAIN;
   const P = [], N = [], J = [], W = [], I = [], world = [];
   BONES.forEach( ( [ , parent, at, size, mid ], b ) => {
     world[ b ] = at.map( ( v, i ) => v + ( parent < 0 ? 0 : world[ parent ][ i ] ) ); const g = new THREE.BoxGeometry( ...size, 4, 4, 8 ), base = P.length / 3, p = g.attributes.position, n = g.attributes.normal;

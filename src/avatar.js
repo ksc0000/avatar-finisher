@@ -7,6 +7,7 @@ import { sculptGeometry, restPositions } from './geometry.js';
 import { bakeAvatar } from './bake.js';
 import { Feet, FEET_OFF } from './feet.js';
 import { LOOKS } from './looks.js';
+import { Sway } from './sway.js';
 
 export const HEIGHT = 1.9;
 const loader = new GLTFLoader().setMeshoptDecoder( MeshoptDecoder )
@@ -47,7 +48,7 @@ export class Avatar {
     this.feet.findTilt(); bakeAvatar( renderer, this.parts, this.face );
     this.restHips = this.hips ? this.hips.getWorldPosition( new THREE.Vector3() ) : null;
     this.rest = this.bones.map( ( b ) => [ b, b.quaternion.clone(), b.position.clone() ] );
-    this.leant = []; this.arms = 0; this.setClip( this.clips[ 0 ]?.name );
+    this.leant = []; this.arms = 0; this.sway = new Sway( this ); this.setClip( this.clips[ 0 ]?.name );
   }
 
   // the face = front-most skin in the lower middle of the head; kept smoother in clay
@@ -75,24 +76,25 @@ export class Avatar {
       p.mesh.customDepthMaterial = p.mats[ name ].userData.depthMaterial;
     }
   }
-  setClip( name ) {
+  setClip( name ) { this.sway.forget();
     this.mixer.stopAllAction(); this.rest.forEach( ( [ b, q, p ] ) => { b.quaternion.copy( q ); b.position.copy( p ); } ); this.feet.remember();
     this.clip = this.clips.find( ( c ) => c.name === name ) || null;
     if ( this.clip ) this.mixer.clipAction( this.clip ).reset().play();
   }
-  setFeet( settings ) { this.feet.set = { ...FEET_OFF, ...settings }; this.feet.applySolid(); }
+  setFeet( settings ) { const was = JSON.stringify( this.feet.set ); this.feet.set = { ...FEET_OFF, ...settings }; if ( was !== JSON.stringify( this.feet.set ) ) this.sway.forget(); this.feet.applySolid(); }
 
   get loopSeconds() { return this.clip ? this.clip.duration : 5; }
 
-  pose( t ) {
+  pose( t ) { this.place( t ); this.sway.after( t, ( u ) => this.place( u ) ); this.after?.(); } // after: the skirt moves the arms out of its way
+  place( t ) {
     this.root.position.copy( this.base ); this.root.rotation.set( 0, 0, 0 ); for ( const [ b, q ] of this.leant ) b.quaternion.copy( q ); this.leant = [];
-    if ( ! this.clip ) { this.idle( t ); this.speech?.( this ); this.after?.(); return; }
-    this.feet.restore(); this.mixer.setTime( t % this.clip.duration ); this.feet.correct(); this.speech?.( this ); // speech: mouth and head while talking
+    if ( ! this.clip ) { this.idle( t ); this.speech?.( this ); return; }
+    this.feet.restore(); this.mixer.setTime( THREE.MathUtils.euclideanModulo( t, this.clip.duration ) ); this.feet.correct(); this.speech?.( this ); // speech: mouth and head while talking
     if ( this.hips ) { // stay on the turntable: cancel most of the horizontal travel
       this.root.updateMatrixWorld( true ); const p = this.hips.getWorldPosition( new THREE.Vector3() ); this.root.parent?.worldToLocal( p );
       this.root.position.x += ( this.restHips.x - p.x ) * 0.85; this.root.position.z += ( this.restHips.z - p.z ) * 0.85;
     }
-    this.ground(); this.after?.(); // after: the skirt moves the arms out of its way
+    this.ground();
   }
   /** the pose the file was made in, standing on 0 */
   atRest() { this.leant = []; this.rest.forEach( ( [ b, q, p ] ) => { b.quaternion.copy( q ); b.position.copy( p ); } ); this.root.position.copy( this.base ); this.root.rotation.set( 0, 0, 0 ); this.root.updateMatrixWorld( true ); for ( const { mesh } of this.parts ) if ( mesh.isSkinnedMesh ) mesh.skeleton.update(); }

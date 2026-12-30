@@ -37,7 +37,8 @@ function judge( avatar ) {
 }
 
 /** raw facts about the clip, corrections off; angles in degrees, heights in cm */
-export function measure( avatar ) {
+export const measure = ( avatar ) => avatar.sway.without( () => examine( avatar ) );
+function examine( avatar ) {
   const feet = avatar.feet, before = feet.set; avatar.setFeet( FEET_OFF );
   const rows = feet.list.map( () => [] ), D = avatar.clip.duration;
   for ( let k = 0; k < STEPS; k ++ ) {

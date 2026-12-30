@@ -42,6 +42,13 @@ try {
     const canvas = Object.assign( document.createElement( 'canvas' ), { width: 320, height: 320 } ), x = canvas.getContext( '2d' ), codec = await pickCodec( 320, 320, 30 );
     if ( codec ) { const blob = await encodeVideo( { canvas, width: 320, height: 320, fps: 30, frames: 60, codec, sound, signal: {}, onProgress() {}, draw: ( i ) => { x.fillStyle = `hsl(${ i * 6 },80%,50%)`; x.fillRect( 0, 0, 320, 320 ); } } );
       const b = ( await new OfflineAudioContext( 1, 1, RATE ).decodeAudioData( await blob.arrayBuffer() ) ).getChannelData( 0 ), at = b.findIndex( ( y ) => Math.abs( y ) > 0.2 ), ms = ( at / RATE - 1 ) * 1000; check( '保存した動画の音がずれない', Math.abs( ms ) < 8, `${ ms.toFixed( 1 ) }ms` ); } }
+  { // hair: a lock of bones that the motions leave alone
+    check( '髪の骨がないモデルでは揺らさない', ! a.sway.found ); const file = makeRig( true ), h = await Avatar.parse( file.slice( 0 ), renderer ), J = h.sway.joints; check( '髪の骨のつながりが見つかる', h.sway.chains.length === 1 && J.length === 3 );
+    const tips = ( av, t ) => { av.pose( t ); return J.map( ( j ) => av.bones.find( ( b ) => b.name === j.b.name ).quaternion.clone() ); }, off = ( p, q ) => Math.max( ...p.map( ( x, i ) => x.angleTo( q[ i ] ) ) ) * 180 / Math.PI;
+    h.setClip( 'Running' ); const D = h.loopSeconds, still = tips( h, D * 0.3 ); h.sway.set.on = true; const some = Math.max( ...[ 0.1, 0.3, 0.5, 0.7, 0.9 ].map( ( k ) => off( still, tips( h, D * k ) ) ) ); check( '走ると髪が揺れる', some > 2 && some < 60, `${ some.toFixed( 1 ) }°` );
+    const seam = off( tips( h, 0 ), tips( h, D - 1e-6 ) ); check( '揺れの終わりと始まりがつながる', seam < 0.2, `${ seam.toFixed( 2 ) }°` );
+    const r = bakeGlb( h, {}, true ), bad = structure( file, r.bytes ), b = await Avatar.parse( r.bytes.slice().buffer, renderer ); b.setClip( 'Running' ); h.setClip( 'Running' ); const apart = Math.max( ...[ 0.13, 0.4, 0.77 ].map( ( k ) => off( tips( h, D * k ), tips( b, D * k ) ) ) );
+    check( '髪の揺れもGLBに保存される', r.swung && apart < 1.5 && ! bad.length, `ずれ 最大 ${ apart.toFixed( 2 ) }°${ bad.join( ', ' ) }` ); h.sway.set.on = false; h.sway.still(); check( '切ると元の形に戻る', off( still, tips( h, D * 0.5 ) ) < 1e-3 ); b.dispose(); h.dispose(); }
   { // expressions: words in brackets, and the change from one to the next
     const L = parts( 'やあ！[にっこり]元気？［ウインク］またね【ふつう】' ); check( 'かっこの中の表情を、読み上げる言葉から分ける', JSON.stringify( L ) === JSON.stringify( [ { tag: '', text: 'やあ！' }, { tag: 'にっこり', text: '元気？' }, { tag: 'ウインク', text: 'またね' }, { tag: 'ふつう', text: '' } ] ) );
     const cues = [ { t: 1, mood: 'happy' }, { t: 2, mood: 'open' } ], v = ( t ) => moodAt( cues, 'open', t ).join(); check( '決めた時刻に表情が変わり、元に戻る', v( 0.5 ) === '0,0,0' && v( 1.5 ) === '1,1,1' && v( 2.5 ) === '0,0,0', [ v( 0.5 ), v( 1.5 ), v( 2.5 ) ].join( ' / ' ) );

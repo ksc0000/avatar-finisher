@@ -30,6 +30,14 @@
       <label>コマ数<select id="hold"><option value="12">1秒に12コマ（コマ撮り風）</option><option value="24">1秒に24コマ</option><option value="60">なめらか（60コマ）</option></select></label>
       <label class="check"><input type="checkbox" id="spin">ゆっくり回す（動画ではちょうど1周）</label>
     </section>
+    <section id="swayBox"><h2>髪や裾を揺らす（試作）</h2>
+      <p id="swayNone" hidden>このモデルには髪や裾の骨が入っていないため、揺らせません。</p>
+      <div id="swayYes"><label class="check"><input type="checkbox" id="swayOn">動きに合わせて揺らす</label>
+      <div id="sway" hidden>
+        <div id="swayCut"></div>
+        <label>風の向き<select id="swayDir"><option value="front">前から</option><option value="side">横から</option><option value="back">後ろから</option></select></label>
+      </div></div>
+    </section>
     <section id="skirtBox"><h2>スカート（試作）</h2>
       <label class="check"><input type="checkbox" id="skirtOn">揺れるスカートを着せる</label>
       <div id="skirt" hidden>

@@ -118,7 +118,7 @@ async function open( file ) {
   if ( ! file ) return; const mine = ++ chosen; while ( busy ) { await new Promise( ( r ) => setTimeout( r, 100 ) ); if ( mine !== chosen ) return; } if ( ! /\.(glb|gltf|vrm)$/i.test( file.name ) ) return say( 'GLBファイルを選んでください。' );
   say( '読み込み中…' ); busy = true; await new Promise( ( r ) => setTimeout( r, 30 ) );
   try {
-    const next = await Avatar.parse( await file.arrayBuffer(), renderer );
+    const next = await Avatar.parse( await file.arrayBuffer(), renderer ); sways.on = false;
     await moving; skirt?.dispose(); skirt = null; wear.on = false; talk.opened(); face.opened(); avatar?.dispose(); avatar = next; avatar.speech = talk.apply; stage.turntable.add( avatar.root ); fileName = file.name.replace( /\.\w+$/, '' ); feetByClip = {}; time = spin = 0; state.before = false; state.crop = 'all'; avatar.setLook( state.look ); points = null; talk.opened(); resetView();
     $( 'empty' ).hidden = true; $( 'body' ).disabled = false; $( 'name' ).textContent = file.name; say();
     const notes = ! avatar.bones.length ? [ 'bones' ] : [ ...( avatar.clips.length ? [] : [ 'clips' ] ), ...( avatar.feet.found ? [] : [ 'feet' ] ) ];
@@ -168,11 +168,11 @@ const face = setupFace( {
 function refresh() { // settings -> character and panel
   if ( avatar ) {
     const s = feet(), can = avatar.feet.found && !! avatar.clip; avatar.setFeet( { ...s, on: s.on && ! state.before } ); stale = performance.now() + 250;
-    $( 'feet' ).hidden = ! can; $( 'glbBox' ).hidden = ! can; $( 'autoAll' ).hidden = avatar.clips.length < 2; $( 'feetOn' ).checked = s.on; for ( const [ k ] of FEET ) feetUI[ k ].put( s[ k ] ); feetUI.plant.checked = s.plant; for ( const b of $( 'compare' ).children ) b.disabled = ! s.on; // always there, so nothing below jumps
+    $( 'feet' ).hidden = ! can; $( 'glbBox' ).hidden = ! can && ! ( sways.on && avatar.clip ); $( 'glb' ).textContent = sways.on ? '髪の揺れも入れたモデルをGLBで保存' : '足を直したモデルをGLBで保存'; $( 'autoAll' ).hidden = avatar.clips.length < 2; $( 'feetOn' ).checked = s.on; for ( const [ k ] of FEET ) feetUI[ k ].put( s[ k ] ); feetUI.plant.checked = s.plant; for ( const b of $( 'compare' ).children ) b.disabled = ! s.on; // always there, so nothing below jumps
     const n = $( 'loops' ).value, D = avatar.loopSeconds; $( 'loopsLine' ).hidden = talk.on; $( 'talkOut' ).hidden = ! talk.on; if ( talk.on ) $( 'talkOut' ).textContent = `声つきの動画になります（約${ talk.span.toFixed( 1 ) }秒）`; $( 'loops' ).replaceChildren( ...[ 1, 2, 3, 4, 6, 8, 12 ].filter( ( k ) => k === 1 || k * D <= 30 ).map( ( k ) => new Option( `${ k }回（約${ ( plan( k ).frames / plan( k ).fps ).toFixed( 1 ) }秒）`, k ) ) );
     $( 'loops' ).value = n || [ 1, 2, 3, 4 ].find( ( k ) => k * D >= 3.9 ) || 4; if ( ! $( 'loops' ).value ) $( 'loops' ).selectedIndex = 0;
   }
-  face.show(); if ( avatar ) $( 'skirtBox' ).hidden = ! ( avatar.wears ??= canWear( avatar ) ); $( 'skirtOn' ).checked = wear.on; $( 'skirt' ).hidden = ! wear.on; for ( const k in wearUI ) wearUI[ k ].put( wear[ k ] ); $( 'skirtColor' ).value = wear.color; $( 'windDir' ).value = wear.dir; $( 'skirtSeg' ).value = wear.seg; $( 'skirtArms' ).checked = wear.arms;
+  face.show(); if ( avatar ) { avatar.sway.free = talk.on; $( 'swayYes' ).hidden = ! avatar.sway.found; $( 'swayNone' ).hidden = avatar.sway.found; } $( 'swayOn' ).checked = sways.on; $( 'sway' ).hidden = ! sways.on; for ( const k in swayUI ) swayUI[ k ].put( sways[ k ] ); $( 'swayDir' ).value = sways.from; if ( avatar ) $( 'skirtBox' ).hidden = ! ( avatar.wears ??= canWear( avatar ) ); $( 'skirtOn' ).checked = wear.on; $( 'skirt' ).hidden = ! wear.on; for ( const k in wearUI ) wearUI[ k ].put( wear[ k ] ); $( 'skirtColor' ).value = wear.color; $( 'windDir' ).value = wear.dir; $( 'skirtSeg' ).value = wear.seg; $( 'skirtArms' ).checked = wear.arms;
   press( 'skirtColors', wear.color ); press( 'fabric', Object.keys( FABRIC ).find( ( k ) => Object.entries( FABRIC[ k ][ 1 ] ).every( ( [ p, v ] ) => wear[ p ] === v ) ) );
   press( 'compare', ! avatar || ! feet().on ? '' : state.before ? 'before' : 'after' ); press( 'look', state.look ); press( 'shape', state.shape ); press( 'crop', state.crop ); press( 'bg', state.bg ); press( 'colors', state.color ); $( 'plain' ).hidden = state.bg !== 'plain'; $( 'dofLine' ).hidden = state.bg === 'plain'; $( 'color' ).value = state.color; $( 'fitOn' ).checked = state.auto; sizeUI.put( state.size * 100 ); sizeUI.l.hidden = ! state.auto;
   $( 'claySliders' ).hidden = state.look !== 'clay'; $( 'hold' ).value = hold(); $( 'play' ).textContent = state.play ? '停止' : '再生'; dirty = true;
@@ -197,6 +197,9 @@ $( 'autoAll' ).onclick = async () => {
 $( 'compare' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.before = e.target.dataset.v === 'before'; refresh(); } };
 $( 'look' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.look = e.target.dataset.v; avatar.setLook( state.look ); face.wear( state.look ); skirt?.setLook( state.look ); refresh(); } };
 $( 'shape' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.shape = e.target.dataset.v; refresh(); fit(); } };
+const sways = { on: false, soft: 1, wind: 0, from: 'front' }; function swing() { if ( avatar ) { Object.assign( avatar.sway.set, sways ); if ( ! sways.on ) avatar.sway.still(); avatar.sway.forget(); } held = - 1; dirty = true; stale = performance.now() + 250; }
+const swayUI = {}; for ( const [ k, label, lo, hi, step, show ] of [ [ 'soft', 'やわらかさ', 0.4, 2.5, 0.1, ( v ) => Math.round( v * 100 ) + '%' ], [ 'wind', '風の強さ', 0, 1.5, 0.1, ( v ) => v ? Math.round( v * 100 ) + '%' : 'なし' ] ] ) { swayUI[ k ] = slider( k, label, lo, hi, step, show, '', ( v ) => { sways[ k ] = v; } ); $( 'swayCut' ).append( swayUI[ k ].l ); swayUI[ k ].l.querySelector( 'input' ).onchange = swing; }
+$( 'swayOn' ).onchange = ( e ) => { sways.on = e.target.checked; swing(); refresh(); }; $( 'swayDir' ).onchange = ( e ) => { sways.from = e.target.value; swing(); };
 $( 'skirtOn' ).onchange = ( e ) => { wear.on = e.target.checked; refresh(); dress( false ); }; $( 'skirtReset' ).onclick = () => dress();
 $( 'fabric' ).onclick = ( e ) => { if ( e.target.dataset.v ) { Object.assign( wear, FABRIC[ e.target.dataset.v ][ 1 ] ); skirt?.fabric(); refresh(); } };
 $( 'skirtColors' ).onclick = ( e ) => { if ( e.target.dataset.v ) { wear.color = e.target.dataset.v; skirt?.color(); refresh(); } }; $( 'skirtColor' ).oninput = ( e ) => { wear.color = e.target.value; skirt?.color(); press( 'skirtColors', wear.color ); };
@@ -249,13 +252,13 @@ $( 'video' ).onclick = async () => {
 };
 $( 'png' ).onclick = async () => { const b = await exportPng(); if ( b ) { save( b, `${ fileName }.png` ); say( '画像を保存しました。' ); } else say( '画像を作れませんでした。' ); };
 
-function exportGlb() { busy = true; const after = avatar.after; avatar.after = null; try { return bakeGlb( avatar, feetByClip ); } finally { avatar.after = after; busy = false; refresh(); } }
+function exportGlb() { busy = true; const after = avatar.after; avatar.after = null; try { return bakeGlb( avatar, feetByClip, sways.on ); } finally { avatar.after = after; busy = false; refresh(); } }
 $( 'glb' ).onclick = async () => {
-  if ( ! avatar.clips.some( ( c ) => feetByClip[ c.name ]?.on ) ) return say( 'まだ足を直していません。先に「自動で合わせる」を押してください。' );
+  if ( ! sways.on && ! avatar.clips.some( ( c ) => feetByClip[ c.name ]?.on ) ) return say( 'まだ足を直していません。先に「自動で合わせる」を押してください。' );
   say( 'モデルを作っています…' ); await new Promise( ( r ) => setTimeout( r, 30 ) );
   try {
     const r = exportGlb(); save( new Blob( [ r.bytes ], { type: 'model/gltf-binary' } ), `${ fileName }_fixed.glb` );
-    say( `モデルを保存しました。足を直した動き：${ r.fixed.map( clipName ).join( '、' ) }${ r.untouched.length ? `／元のままの動き：${ r.untouched.map( clipName ).join( '、' ) }` : '' }` );
+    say( `モデルを保存しました。${ r.swung ? '髪や裾の揺れは、すべての動きに入っています。' : '' }${ r.fixed.length ? `足を直した動き：${ r.fixed.map( clipName ).join( '、' ) }` : '' }${ ! r.fixed.length ? '' : r.untouched.length ? `／足が元のままの動き：${ r.untouched.map( clipName ).join( '、' ) }` : '' }` );
   } catch ( e ) { console.error( e ); say( e.message === 'NOT_GLB' ? 'GLB形式のファイルを開いたときだけ保存できます。' : 'モデルを保存できませんでした。' ); }
 };
 
