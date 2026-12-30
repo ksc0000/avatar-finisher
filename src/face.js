@@ -14,9 +14,17 @@ export function blinkAt( t, period, step = 1 / 60 ) {
   const down = 0.07, hold = Math.max( 0.05, step * 1.01 ), up = 0.13, v = u < 0 ? 0 : u < down ? u / down : u < down + hold ? 1 : Math.max( 0, 1 - ( u - down - hold ) / up ); return v * v * ( 3 - 2 * v );
 }
 
-/** app: { avatar(), renderer, camera, canvas, say, look(), step(), dirty(), rest(), begin(), end( done ) } */
+/** lids [ left, right, smile ] at t, for a list of changes [ { t, mood } ] in order of time; before the first one the mood is `first` */
+export function moodAt( cues, first, t ) {
+  let was = first, now = first, from = - 9; for ( const c of cues ) if ( c.t - 0.06 <= t ) { was = now; now = c.mood; from = c.t - 0.06; }
+  const a = MOODS[ was ].slice( 1 ), b = MOODS[ now ].slice( 1 ); let k = Math.min( 1, ( t - from ) / 0.13 ); if ( k === 1 ) return b; k = k * k * ( 3 - 2 * k ); const at = ( i ) => a[ i ] + ( b[ i ] - a[ i ] ) * k;
+  return [ at( 0 ), at( 1 ), ! ( b[ 0 ] + b[ 1 ] ) ? a[ 2 ] : ! ( a[ 0 ] + a[ 1 ] ) ? b[ 2 ] : at( 2 ) ]; // an opening eye keeps the shape it had
+}
+const named = ( word ) => Object.keys( MOODS ).find( ( k ) => MOODS[ k ][ 0 ] === word || word && MOODS[ k ][ 0 ].startsWith( word ) );
+
+/** app: { voiced(), clock(), span(), avatar(), renderer, camera, canvas, say, look(), step(), dirty(), rest(), begin(), end( done ) } */
 export function setupFace( app ) {
-  const F = { editing: false, eyes: null, now: 0, period: 0, blink: true, mood: 'open' }; let marks = [], before = null, skin = null, preview = 0;
+  const F = { editing: false, eyes: null, now: 0, period: 0, blink: true, mood: 'open', cues: [] }; let marks = [], before = null, skin = null, preview = 0;
   const ray = new THREE.Raycaster(), hit = () => ray.intersectObjects( skin.children )[ 0 ]?.point.toArray() ?? null, done = () => marks.length === 8;
   const under = ( e ) => { const r = app.canvas.getBoundingClientRect(); ray.setFromCamera( new THREE.Vector2( ( e.clientX - r.left ) / r.width * 2 - 1, 1 - ( e.clientY - r.top ) / r.height * 2 ), app.camera ); return hit(); };
   function build() {
@@ -53,7 +61,14 @@ export function setupFace( app ) {
   $( 'blink' ).onchange = ( e ) => { F.blink = e.target.checked; app.dirty(); }; $( 'moods' ).onclick = ( e ) => { if ( e.target.dataset.v ) { F.mood = e.target.dataset.v; app.dirty(); show(); } };
   $( 'moods' ).replaceChildren( ...Object.entries( MOODS ).map( ( [ k, [ t ] ] ) => { const b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: t } ); b.dataset.v = k; return b; } ) );
 
+  // ---------- changes while talking
+  $( 'cueAdd' ).replaceChildren( ...Object.entries( MOODS ).map( ( [ k, [ name ] ] ) => { const b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: name } ); b.dataset.v = k; return b; } ) ); $( 'tagAdd' ).replaceChildren( ...[ ...$( 'cueAdd' ).children ].map( ( b ) => b.cloneNode( true ) ) );
+  $( 'cueAdd' ).onclick = ( e ) => { const mood = e.target.dataset.v; if ( ! mood ) return; const t = F.now % app.span(); F.cues = [ ...F.cues.filter( ( c ) => Math.abs( c.t - t ) > 0.15 ), { t, mood } ].sort( ( a, b ) => a.t - b.t ); app.dirty(); show(); };
+  $( 'tagAdd' ).onclick = ( e ) => { const mood = e.target.dataset.v, w = $( 'words' ); if ( ! mood ) return; w.setRangeText( `[${ MOODS[ mood ][ 0 ] }]`, w.selectionStart, w.selectionEnd, 'end' ); w.focus(); };
+  const cueList = () => $( 'cues' ).replaceChildren( ...F.cues.map( ( c ) => { const li = document.createElement( 'li' ), b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: '消す', ariaLabel: `${ c.t.toFixed( 1 ) }秒の表情を消す`, onclick() { F.cues = F.cues.filter( ( x ) => x !== c ); app.dirty(); show(); } } ); li.append( `${ c.t.toFixed( 1 ) }秒から ${ MOODS[ c.mood ][ 0 ] }`, b ); return li; } ) );
+
   function show() {
+    const voiced = app.voiced(); $( 'cueBox' ).hidden = ! voiced; $( 'tagBox' ).hidden = ! F.eyes; $( 'moodName' ).textContent = voiced ? '話し始めの表情' : '表情'; cueList();
     const n = marks.length; document.body.classList.toggle( 'marking', F.editing ); $( 'eyeEdit' ).hidden = ! F.editing; $( 'eyeLine' ).hidden = F.editing; $( 'eyeSet' ).textContent = F.eyes ? '目の位置を直す' : '目の位置を決める'; $( 'eyeOff' ).hidden = ! F.eyes; $( 'face' ).hidden = F.editing || ! F.eyes;
     $( 'eyeAsk' ).textContent = done() ? '白い点を動かして、目のふちに合わせられます。' : `${ n < 4 ? '画面の左にある目' : '次は、もう片方の目' }${ ASK[ n % 4 ] }（${ n + 1 }/8）`; $( 'eyeTryBox' ).hidden = ! F.eyes; $( 'eyeTry' ).value = preview * 100; $( 'eyeDone' ).disabled = ! F.eyes; $( 'eyeAgain' ).disabled = ! n;
     $( 'blink' ).checked = F.blink; for ( const b of $( 'moods' ).children ) b.setAttribute( 'aria-pressed', b.dataset.v === F.mood );
@@ -63,8 +78,10 @@ export function setupFace( app ) {
     /** lids for the moment F.now; called before every drawing */
     apply() {
       if ( ! F.eyes ) return; F.eyes.follow(); if ( F.editing ) return F.eyes.set( preview );
-      const [ , l, r, smile ] = MOODS[ F.mood ], b = F.blink && l < 1 && r < 1 ? blinkAt( F.now, F.period || 3400, app.step() ) : 0; F.eyes.set( l + ( 1 - l ) * b, r + ( 1 - r ) * b, smile );
+      const t = app.clock(), [ l, r, smile ] = moodAt( t === null ? [] : F.cues, F.mood, t ?? 0 ), b = F.blink && l < 0.6 && r < 0.6 && ! smile ? blinkAt( F.now, F.period || ( app.voiced() ? app.span() : 3400 ), app.step() ) : 0; F.eyes.set( l + ( 1 - l ) * b, r + ( 1 - r ) * b, smile );
     },
-    opened() { F.eyes?.dispose(); F.eyes = null; F.editing = false; F.mood = 'open'; marks = []; before = null; show(); },
+    /** words in brackets from the text, turned into changes */
+    tagged( tags ) { F.cues = tags.map( ( g ) => ( { t: g.t, mood: named( g.word ) } ) ).filter( ( c ) => c.mood ); show(); },
+    opened() { F.eyes?.dispose(); F.eyes = null; F.editing = false; F.mood = 'open'; F.cues = []; marks = []; before = null; show(); },
   } );
 }

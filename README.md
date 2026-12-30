@@ -58,6 +58,17 @@ VOICEVOX の声を使った動画を公開するときは、「VOICEVOX:（声�
 
 キャラは、動きの間ずっとはみ出さない大きさで自動で写ります。「キャラの大きさ」かマウスのホイールで変えられます。右ドラッグで位置を動かすと、自動はオフになります。
 
+### まばたきと表情
+
+目が絵で描かれているアニメ調のキャラ向けです。そのキャラのまつげの絵を動かして目を閉じるので、絵柄が変わりません。
+
+1. **目の位置を決める**を押し、画面の案内どおりに両目を4か所ずつクリックする。点は後からドラッグで直せます
+2. つまみで目を閉じて確かめ、**これで決定**を押す
+3. **ふつう・にっこり・半目・ウインク・閉じる**から選ぶ。まばたきは自動で入ります
+4. しゃべらせるときは、途中で表情を変えられます
+   - 言葉の中に `こんにちは！[にっこり]今日はいい天気だね。` のように書く（ボタンでも入ります）
+   - 音声ファイルのときは、変えたいところまで再生して表情を押す
+
 ## 書き出すもの
 
 - **動画**：MP4（1080×1920、1920×1080、1080×1080）。1コマずつ描いて作るので、PCが遅くてもコマ落ちしません。動きの最後と最初がつながります。H.264 が使えないブラウザでは VP9 になります。音が付くのは、しゃべらせたときだけです
@@ -75,7 +86,8 @@ VOICEVOX の声を使った動画を公開するときは、「VOICEVOX:（声�
 - 「足先をひとかたまりにする」の値は、モデル全体で1つしか持てません。動きごとに違うときは、一番大きい値が全部の動きに使われます
 - スカートは、腰と両脚の骨があるモデルだけに着せられます。WebGPUが使えるChromeが必要です。画面はPCの速さによって遅くなりますが、動画は正しい速さで保存します
 - スカートは動画と画像だけのものです。保存するGLBには入りません。着せている間は、手が当たらないように腕を少し開きます
-- 口は動画と画像だけのものです。保存するGLBには入りません。まばたきと表情は付きません
+- 口は動画と画像だけのものです。保存するGLBには入りません
+- まばたきと表情も、動画と画像だけのものです。前髪やメガネがまつげに深くかぶっている目は、閉じた線が元の絵より単純になります。人の写真に近い目では試していません
 - 口が牙・ひげ・マスクなどで隠れているキャラは、つながりが不自然に見えることがあります
 - 走る動きは、歩きほど足裏が平らになりません
 - 左右の靴がつながっているなど、元の形そのものの崩れは直せません（見つけたときは画面で知らせます）
@@ -84,7 +96,7 @@ VOICEVOX の声を使った動画を公開するときは、「VOICEVOX:（声�
 
 ## 動作チェック
 
-`python serve.py` で開いたあと、同じアドレスの `/tests/index.html` を開くと、箱でできた人形を使って、足の直し・GLBの保存・画面の収まり・口の開け閉め・音のずれを調べます。
+`python serve.py` で開いたあと、同じアドレスの `/tests/index.html` を開くと、箱でできた人形を使って、足の直し・GLBの保存・画面の収まり・口の開け閉め・音のずれ・表情の切り替わりを調べます。
 
 ## 作例画像について
 
@@ -113,8 +125,9 @@ You need Python 3 and Chrome. Run `python serve.py`, then:
 2. Press 自動で合わせる (auto-fix) and compare 直す前 / 直した後 (before / after)
 3. Pick a look (見た目: original or clay) and a background (背景: clay stage or plain colour)
 4. Optional: make it talk (しゃべらせる, prototype). Click 3 or 4 points on the mouth, then type a line (needs a running VOICEVOX) or pick a sound file
-5. Export MP4 (動画を書き出す), a transparent PNG (PNGで保存) or a fixed GLB (GLBで保存)
+5. Optional: blinking and expressions for painted anime eyes (まばたきと表情, prototype). Click 4 points on each eye. While talking, put an expression inside the line, for example `こんにちは！[にっこり]`
+6. Export MP4 (動画を書き出す), a transparent PNG (PNGで保存) or a fixed GLB (GLBで保存)
 
-Limits: tested only with GLB files made with Meshy, facing +Z, in Chrome on Windows. Exported GLBs were checked in Blender 5.3; Unity, Edge, Firefox and Safari are untested. The clay look, background and camera are not stored in the GLB. Walking soles sit about 1 cm below the floor in the GLB unless you set 高さの微調整 (height) to 0 first. Running feet end up less flat than walking feet. The talking mouth is for video and PNG only; it is not stored in the GLB, and there is no blinking.
+Limits: tested only with GLB files made with Meshy, facing +Z, in Chrome on Windows. Exported GLBs were checked in Blender 5.3; Unity, Edge, Firefox and Safari are untested. The clay look, background and camera are not stored in the GLB. Walking soles sit about 1 cm below the floor in the GLB unless you set 高さの微調整 (height) to 0 first. Running feet end up less flat than walking feet. The talking mouth is for video and PNG only; it is not stored in the GLB, and neither are blinking and expressions. Eyes whose lashes are mostly covered by hair or glasses close with a simpler line.
 
 MIT License © Chrysant Works. Bundled: three.js (MIT), three-drape (cloth, Apache 2.0), meshoptimizer decoder (MIT), Draco decoder (Apache 2.0).

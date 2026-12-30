@@ -6,7 +6,8 @@
 <script type="module">
 import * as THREE from 'three';
 import { Avatar } from '../src/avatar.js'; import { estimate } from '../src/auto.js'; import { bakeGlb } from '../src/glb.js'; import { clipPoints, frame } from '../src/frame.js';
-import { Mouth } from '../src/mouth.js'; import { Listener, RATE } from '../src/voice.js'; import { encodeVideo, pickCodec } from '../src/video.js'; import { makeRig } from './rig.js'; import { compare, structure } from './compare.js';
+import { Mouth } from '../src/mouth.js'; import { Listener, RATE, parts } from '../src/voice.js';
+  import { moodAt } from '../src/face.js'; import { encodeVideo, pickCodec } from '../src/video.js'; import { makeRig } from './rig.js'; import { compare, structure } from './compare.js';
 const results = [], check = ( name, ok, note = '' ) => { results.push( { name, ok: !! ok, note } ); const li = document.createElement( 'li' ); li.textContent = `${ ok ? 'OK' : 'NG' }　${ name }　${ note }`; li.className = ok ? '' : 'ng'; document.getElementById( 'list' ).append( li ); };
 try {
   const renderer = new THREE.WebGLRenderer(), rig = makeRig(), a = await Avatar.parse( rig.slice( 0 ), renderer ), set = {};
@@ -41,6 +42,10 @@ try {
     const canvas = Object.assign( document.createElement( 'canvas' ), { width: 320, height: 320 } ), x = canvas.getContext( '2d' ), codec = await pickCodec( 320, 320, 30 );
     if ( codec ) { const blob = await encodeVideo( { canvas, width: 320, height: 320, fps: 30, frames: 60, codec, sound, signal: {}, onProgress() {}, draw: ( i ) => { x.fillStyle = `hsl(${ i * 6 },80%,50%)`; x.fillRect( 0, 0, 320, 320 ); } } );
       const b = ( await new OfflineAudioContext( 1, 1, RATE ).decodeAudioData( await blob.arrayBuffer() ) ).getChannelData( 0 ), at = b.findIndex( ( y ) => Math.abs( y ) > 0.2 ), ms = ( at / RATE - 1 ) * 1000; check( '保存した動画の音がずれない', Math.abs( ms ) < 8, `${ ms.toFixed( 1 ) }ms` ); } }
+  { // expressions: words in brackets, and the change from one to the next
+    const L = parts( 'やあ！[にっこり]元気？［ウインク］またね【ふつう】' ); check( 'かっこの中の表情を、読み上げる言葉から分ける', JSON.stringify( L ) === JSON.stringify( [ { tag: '', text: 'やあ！' }, { tag: 'にっこり', text: '元気？' }, { tag: 'ウインク', text: 'またね' }, { tag: 'ふつう', text: '' } ] ) );
+    const cues = [ { t: 1, mood: 'happy' }, { t: 2, mood: 'open' } ], v = ( t ) => moodAt( cues, 'open', t ).join(); check( '決めた時刻に表情が変わり、元に戻る', v( 0.5 ) === '0,0,0' && v( 1.5 ) === '1,1,1' && v( 2.5 ) === '0,0,0', [ v( 0.5 ), v( 1.5 ), v( 2.5 ) ].join( ' / ' ) );
+    check( '目が開く途中で、まぶたの形が裏返らない', moodAt( cues, 'open', 2 )[ 2 ] === 1 ); }
 } catch ( e ) { console.error( e ); check( '途中で止まった', false, e.message ); }
 const ng = results.filter( ( r ) => ! r.ok ).length; document.getElementById( 'sum' ).textContent = ng ? `${ ng }件の問題があります` : `すべてOK（${ results.length }件）`; window.__app = { ready: true, results };
 </script></body></html>

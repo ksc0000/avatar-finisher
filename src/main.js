@@ -43,7 +43,7 @@ const FEET = [
 ];
 const state = { look: 'original', hold: { original: 60, clay: 12 }, shape: 'tall', spin: false, dof: true, bg: 'stage', crop: 'all', color: '#ffffff', shadow: true, auto: true, size: 1, play: true, before: false, ...Object.fromEntries( CLAY.map( ( [ k, , v ] ) => [ k, v ] ) ) };
 const wear = { ...SKIRT }; let skirt = null, moving = null, calm = 0, pace = 0; // moving: the cloth step under way; calm: steps since anything changed
-let avatar = null, feetByClip = {}, time = 0, spin = 0, held = - 1, dirty = true, busy = false, fileName = '', points = null, stale = 0; // points: outline of the character over the clip; stale: when to work it out again
+let avatar = null, feetByClip = {}, time = 0, spin = 0, held = - 1, dirty = true, busy = false, fileName = '', points = null, stale = 0, chosen = 0; // points: outline of the character over the clip; stale: when to work it out again
 const hold = () => state.hold[ state.look ], feet = () => feetByClip[ avatar?.clip?.name ?? '' ] ??= { ...FEET_OFF };
 
 // ---------- drawing
@@ -115,7 +115,7 @@ function why( e ) {
   return 'GLBファイルとして読み込めませんでした。壊れているか、別の形式の可能性があります。';
 }
 async function open( file ) {
-  if ( busy || ! file ) return; if ( ! /\.(glb|gltf|vrm)$/i.test( file.name ) ) return say( 'GLBファイルを選んでください。' );
+  if ( ! file ) return; const mine = ++ chosen; while ( busy ) { await new Promise( ( r ) => setTimeout( r, 100 ) ); if ( mine !== chosen ) return; } if ( ! /\.(glb|gltf|vrm)$/i.test( file.name ) ) return say( 'GLBファイルを選んでください。' );
   say( '読み込み中…' ); busy = true; await new Promise( ( r ) => setTimeout( r, 30 ) );
   try {
     const next = await Avatar.parse( await file.arrayBuffer(), renderer );
@@ -160,10 +160,10 @@ const near = {
     controls.target.set( f.x, y - r * 0.35, f.w ? f.z : 0 ); camera.position.set( f.x, y - r * 0.35, controls.target.z + r * 1.25 / Math.tan( camera.fov * Math.PI / 360 ) / Math.min( 1, camera.aspect ) ); controls.enableZoom = true; controls.update(); dirty = true;
   },
   async end( first ) { $( 'body' ).classList.remove( 'marking' ); resetView(); points = null; held = - 1; dirty = true; if ( first ) { state.crop = 'bust'; setClip( STAND ); } else { if ( ! talk.mouth && ! face.eyes && ! avatar.clip && avatar.clips.length ) avatar.setClip( avatar.clips[ 0 ].name ); clipList(); refresh(); } if ( wear.on ) await dress( false ); },
-  play() { time = 0; state.play = true; refresh(); }, stop() { refresh(); },
+  play() { time = 0; state.play = true; refresh(); }, stop() { refresh(); }, tagged: ( tags ) => face.tagged( tags ),
 }, talk = setupTalk( near );
 const face = setupFace( {
-  ...near, renderer, look: () => state.look, step: () => 1 / hold(), begin() { talk.stop(); return near.begin( 'eyeBox' ); },
+  ...near, voiced: () => talk.on, clock: () => talk.now, span: () => span(), renderer, look: () => state.look, step: () => 1 / hold(), begin() { talk.stop(); return near.begin( 'eyeBox' ); },
 } );
 function refresh() { // settings -> character and panel
   if ( avatar ) {
@@ -172,7 +172,7 @@ function refresh() { // settings -> character and panel
     const n = $( 'loops' ).value, D = avatar.loopSeconds; $( 'loopsLine' ).hidden = talk.on; $( 'talkOut' ).hidden = ! talk.on; if ( talk.on ) $( 'talkOut' ).textContent = `声つきの動画になります（約${ talk.span.toFixed( 1 ) }秒）`; $( 'loops' ).replaceChildren( ...[ 1, 2, 3, 4, 6, 8, 12 ].filter( ( k ) => k === 1 || k * D <= 30 ).map( ( k ) => new Option( `${ k }回（約${ ( plan( k ).frames / plan( k ).fps ).toFixed( 1 ) }秒）`, k ) ) );
     $( 'loops' ).value = n || [ 1, 2, 3, 4 ].find( ( k ) => k * D >= 3.9 ) || 4; if ( ! $( 'loops' ).value ) $( 'loops' ).selectedIndex = 0;
   }
-  if ( avatar ) $( 'skirtBox' ).hidden = ! ( avatar.wears ??= canWear( avatar ) ); $( 'skirtOn' ).checked = wear.on; $( 'skirt' ).hidden = ! wear.on; for ( const k in wearUI ) wearUI[ k ].put( wear[ k ] ); $( 'skirtColor' ).value = wear.color; $( 'windDir' ).value = wear.dir; $( 'skirtSeg' ).value = wear.seg; $( 'skirtArms' ).checked = wear.arms;
+  face.show(); if ( avatar ) $( 'skirtBox' ).hidden = ! ( avatar.wears ??= canWear( avatar ) ); $( 'skirtOn' ).checked = wear.on; $( 'skirt' ).hidden = ! wear.on; for ( const k in wearUI ) wearUI[ k ].put( wear[ k ] ); $( 'skirtColor' ).value = wear.color; $( 'windDir' ).value = wear.dir; $( 'skirtSeg' ).value = wear.seg; $( 'skirtArms' ).checked = wear.arms;
   press( 'skirtColors', wear.color ); press( 'fabric', Object.keys( FABRIC ).find( ( k ) => Object.entries( FABRIC[ k ][ 1 ] ).every( ( [ p, v ] ) => wear[ p ] === v ) ) );
   press( 'compare', ! avatar || ! feet().on ? '' : state.before ? 'before' : 'after' ); press( 'look', state.look ); press( 'shape', state.shape ); press( 'crop', state.crop ); press( 'bg', state.bg ); press( 'colors', state.color ); $( 'plain' ).hidden = state.bg !== 'plain'; $( 'dofLine' ).hidden = state.bg === 'plain'; $( 'color' ).value = state.color; $( 'fitOn' ).checked = state.auto; sizeUI.put( state.size * 100 ); sizeUI.l.hidden = ! state.auto;
   $( 'claySliders' ).hidden = state.look !== 'clay'; $( 'hold' ).value = hold(); $( 'play' ).textContent = state.play ? '停止' : '再生'; dirty = true;

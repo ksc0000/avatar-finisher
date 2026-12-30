@@ -28,3 +28,4 @@ input[type=color]{flex:none;width:46px;height:34px;padding:2px;border:1px solid 
 #dots,#eyeDots{position:absolute;inset:0;pointer-events:none}#dots button,#eyeDots button{position:absolute;width:14px;height:14px;min-height:0;padding:0;margin:-7px 0 0 -7px;border:2px solid var(--act);border-radius:50%;background:#fff;pointer-events:auto;cursor:grab;touch-action:none}#dots button.low,#eyeDots button.low{border-color:#b3563a}
 .marking #c{cursor:crosshair}#body.marking section:not(.now){opacity:.35;pointer-events:none}#mouthAsk,#eyeAsk{margin:8px 0;padding:8px 10px;border-radius:6px;background:#e3efec}
 #talk>*+*,#mouthEdit>*+*{margin-top:8px}textarea{width:100%;padding:6px 8px;border:1px solid #bcc4ca;border-radius:6px;font:inherit;resize:vertical}#voiceName{align-self:center}
+#cues{list-style:none;margin:6px 0 0;padding:0}#cues li{display:flex;justify-content:space-between;align-items:center;padding:2px 0}#cues button{min-height:28px;padding:0 10px}

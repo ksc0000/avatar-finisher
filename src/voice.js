@@ -33,9 +33,19 @@ export class Speech extends Track {
 const call = async ( path, body ) => { const r = await fetch( ENGINE + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify( body ) } ); if ( ! r.ok ) throw new Error( 'ENGINE_' + r.status ); return r; };
 /** [ { name, id } ] for every talking style, or throws when VOICEVOX is not running */
 export async function voices() { return ( await ( await call( '/speakers' ) ).json() ).flatMap( ( s ) => s.styles.filter( ( y ) => ! /sing|frame/.test( y.type ?? '' ) ).map( ( y ) => ( { who: s.name, name: `${ s.name }（${ y.name }）`, id: y.id } ) ) ); }
+/** splits "こんにちは[にっこり]またね" into spoken parts; each part knows the word that stood in brackets before it */
+export function parts( text ) { const L = []; let tag = ''; text.split( /[[［【]([^\]］】]*)[\]］】]/ ).forEach( ( s, i ) => { if ( i % 2 ) { if ( tag ) L.push( { tag, text: '' } ); tag = s.trim(); } else if ( s.trim() || tag ) { L.push( { tag, text: s.trim() } ); tag = ''; } } ); return L; }
+const PAUSE = { text: '、', consonant: null, consonant_length: null, vowel: 'pau', vowel_length: 0.3, pitch: 0 };
+/** -> { track, sound, tags: [ { t, word } ] } */
 export async function speak( text, id, speed ) {
-  const q = await ( await call( `/audio_query?${ new URLSearchParams( { text, speaker: id } ) }`, null ) ).json(); Object.assign( q, { speedScale: speed, prePhonemeLength: 0.3, postPhonemeLength: 0.4, outputSamplingRate: 48000, outputStereo: false } );
-  return { track: new Speech( q ), sound: await decode( await ( await call( `/synthesis?speaker=${ id }`, q ) ).arrayBuffer() ) };
+  const L = parts( text ), tags = []; let q = null, t = 0.3; // seconds before the speed is applied
+  for ( const p of L ) {
+    if ( p.tag ) tags.push( { t, word: p.tag } ); if ( ! /[^\s、。，．！？!?…・「」]/.test( p.text ) ) continue; const one = await ( await call( `/audio_query?${ new URLSearchParams( { text: p.text, speaker: id } ) }`, null ) ).json(); if ( ! one.accent_phrases.length ) continue;
+    const more = L.slice( L.indexOf( p ) + 1 ).some( ( n ) => n.text ), last = one.accent_phrases.at( - 1 ); if ( more && /[、。，．！？!?…]$/.test( p.text ) ) last.pause_mora ??= { ...PAUSE };
+    for ( const a of one.accent_phrases ) for ( const m of [ ...a.moras, a.pause_mora ] ) if ( m ) t += ( m.consonant_length || 0 ) + m.vowel_length; if ( q ) q.accent_phrases.push( ...one.accent_phrases ); else q = one;
+  }
+  if ( ! q ) throw new Error( 'NO_WORDS' ); delete q.kana; for ( const g of tags ) g.t /= speed; Object.assign( q, { speedScale: speed, prePhonemeLength: 0.3, postPhonemeLength: 0.4, outputSamplingRate: 48000, outputStereo: false } );
+  return { tags, track: new Speech( q ), sound: await decode( await ( await call( `/synthesis?speaker=${ id }`, q ) ).arrayBuffer() ) };
 }
 
 // ---------- any sound file

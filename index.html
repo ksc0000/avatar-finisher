@@ -54,7 +54,8 @@
       </div>
       <div id="face" hidden>
         <label class="check"><input type="checkbox" id="blink">ときどき、まばたきする</label>
-        <div class="seg" id="moods" role="group" aria-label="表情"></div>
+        <span id="moodName">表情</span><div class="seg" id="moods" role="group" aria-label="表情"></div>
+        <div id="cueBox" hidden><span>いまの位置から表情を変える</span><div class="seg" id="cueAdd" role="group" aria-label="いまの位置から変える表情"></div><small>「聞いてみる」で声を流しながら押すか、再生位置を動かしてから押します。</small><ul id="cues"></ul></div>
       </div>
     </section>
     <section id="talkBox"><h2>しゃべらせる（試作）</h2>
@@ -69,7 +70,7 @@
       <div id="talk" hidden>
         <div class="seg" id="voiceKind" role="group" aria-label="声の用意"><button type="button" data-v="text">文字から作る</button><button type="button" data-v="file">音声ファイル</button></div>
         <div id="voiceNone"><small>文字から声を作るには、無料ソフトのVOICEVOXを起動しておきます。</small><button type="button" class="wide" id="engineTry">VOICEVOXにつなぐ</button></div>
-        <div id="voiceText" hidden><label>声<select id="who"></select></label><textarea id="words" rows="3" maxlength="400" aria-label="話す言葉" placeholder="話す言葉を書く"></textarea><div id="paceBox"></div><button type="button" class="wide" id="say">声を作る</button></div>
+        <div id="voiceText" hidden><label>声<select id="who"></select></label><textarea id="words" rows="3" maxlength="400" aria-label="話す言葉" placeholder="話す言葉を書く"></textarea><div id="tagBox" hidden><span>言葉の途中に表情を入れる</span><div class="seg" id="tagAdd" role="group" aria-label="言葉の途中に入れる表情"></div></div><div id="paceBox"></div><button type="button" class="wide" id="say">声を作る</button></div>
         <div id="voiceFile" hidden><button type="button" class="wide" id="soundPick">音声ファイルを選ぶ</button><input type="file" id="soundFile" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden><small>声だけの音声が向いています。音楽が混ざると、口が合いにくくなります。</small></div>
         <div class="line"><button type="button" class="main" id="hear">聞いてみる</button><small id="voiceName"></small></div>
         <small id="credit" hidden></small>

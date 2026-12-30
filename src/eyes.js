@@ -111,15 +111,17 @@ export class Eyes {
         foot.push( y ); let v = y, gap = 0, last = y, hit = 0; for ( ; v < y + h * 0.75; v ++ ) { const i = spot( x, v ); if ( hair[ i ] ) { hit = 1; break; } if ( far( i, skin ) > 0.17 && lum( i ) < sl * 0.8 ) { last = v; gap = 0; } else if ( ++ gap > h * 0.05 ) break; } thick.push( last - y + h * 0.02 ); lost.push( hit && last - y < h * 0.12 || last - y < h * 0.03 ? 1 : 0 );
         const d = lower( x ); let g = 0, end = d; for ( v = d; v > d - h * 0.32; v -- ) { if ( far( spot( x, v ), skin ) > 0.12 ) { end = v; g = 0; } else if ( ++ g > h * 0.05 ) break; } under.push( end - h * 0.03 );
       }
-      const q = Math.max( 2, Math.round( wide * 0.02 ) ), F = blur( calm( foot, q * 2 ), q ), all = thick.slice( a - A, z - A + 1 ), usual = Math.max( h * 0.1, median( all.slice() ) ), X = blur( lost, q ), N = blur( calm( thick, q * 2 ).map( ( v ) => Math.min( v, usual * 1.5 ) ), q ), U = blur( under, q ), yb = b[ 1 ], n = z - a, ends = ( t ) => [ mix( l[ 1 ], yb, t ), mix( r[ 1 ], yb, t ) ], [ p0, p1 ] = ends( 0.6 ), [ s0, s1 ] = ends( 0.55 );
-      for ( let x = from; x <= to; x ++ ) {
+      const q = Math.max( 2, Math.round( wide * 0.02 ) ), F = blur( calm( foot, q * 2 ), q ), all = thick.slice( a - A, z - A + 1 ), seen = all.filter( ( _, i ) => ! lost[ i + a - A ] ), X = blur( lost, q ), U = blur( under, q ), yb = b[ 1 ], n = z - a, ends = ( t ) => [ mix( l[ 1 ], yb, t ), mix( r[ 1 ], yb, t ) ], [ p0, p1 ] = ends( 0.6 ), [ s0, s1 ] = ends( 0.55 );
+      e.usual = seen.length > n * 0.4 ? median( seen ) / h : 0;
+      e.lay = ( share ) => { const usual = h * share, N = blur( calm( thick, q * 2 ).map( ( v ) => Math.min( v, usual * 1.5 ) ), q ); for ( let x = from; x <= to; x ++ ) {
         const i = clamp( x, A, Z ) - A, t = clamp( ( x - a ) / n, 0, 1 ), bow = 4 * t * ( 1 - t ), out = Math.max( 0, a - x, x - z ) / ( wide * 0.32 ), ft = F[ i ], taper = Math.sqrt( clamp( 4 * t * ( 1 - t ) * 1.5, 0, 1 ) ), th = mix( N[ i ], usual * 0.8 * taper, X[ i ] ), up = ft + th, lo = Math.min( U[ i ], ft - 1 ), shut = mix( p0, p1, t ) + ( yb + h * 0.09 - ( p0 + p1 ) / 2 ) * bow, smile = mix( s0, s1, t ) + ( yb + h * 0.62 - ( s0 + s1 ) / 2 ) * bow;
         e.top[ x ] = up; e.low[ x ] = lo; const g = Math.max( up, smile + th ) + h * 0.8, o = x * 4; T.set( [ up / H, ft / H, lo / H, k ], o ); T.set( [ Math.min( shut, ft ) / H, smile / H, g / H, ( lo - h * 0.6 ) / H ], W * 4 + o ); T.set( [ sm( 1 - out ), cx / W, cy / H, R / H ], W * 8 + o ); T.set( [ ...ink, X[ i ] ], W * 12 + o );
-      }
+      } };
       return e;
     } );
+    this.eyes.forEach( ( e, k ) => e.lay( Math.max( 0.1, e.usual || this.eyes[ 1 - k ].usual ) ) ); // a lash that hair hides is as thick as the other one
     crumbs( hair, W, H, ( this.eyes[ 0 ].h * 0.5 ) ** 2 ); this.hair = hair; const gone = this.gone = hair.slice(); // the bare face: without hair, eyes and stray lashes
-    for ( let x = 0; x < W; x ++ ) { const k = x > this.split ? 1 : 0, e = this.eyes[ k ], [ l, r ] = M[ k ], wide = r[ 0 ] - l[ 0 ], inside = x > l[ 0 ] - wide * 0.03 && x < r[ 0 ] + wide * 0.03, by = e.h * 0.06; for ( let y = 0; y < H; y ++ ) { const i = y * W + x; if ( inside && y > e.low[ x ] - by && y < e.top[ x ] + by || far( i, e.skin ) > 0.3 || lum( i ) < e.sl * 0.72 ) gone[ i ] = 1; } }
+    for ( let x = 0; x < W; x ++ ) { const k = x > this.split ? 1 : 0, e = this.eyes[ k ], [ l, r ] = M[ k ], wide = r[ 0 ] - l[ 0 ], inside = x > l[ 0 ] - wide * 0.03 && x < r[ 0 ] + wide * 0.03, by = e.h * 0.06; for ( let y = 0; y < H; y ++ ) { const i = y * W + x; if ( inside && y > e.low[ x ] - by && y < e.top[ x ] + by || far( i, e.skin ) > 0.2 || lum( i ) < e.sl * 0.72 ) gone[ i ] = 1; } }
     spread( gone, W, H, 0, W, 3, 1 );
   }
   /** adds the lids to the materials in use; safe to call again */

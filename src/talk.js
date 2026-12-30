@@ -67,7 +67,7 @@ export function setupTalk( app ) {
   // ---------- the voice
   async function use( make, label, note = '' ) {
     const mine = ++ turn; stop(); say( '声を用意しています…' ); $( 'say' ).disabled = true; await wait();
-    try { const v = await make(); if ( mine !== turn ) return; if ( v.sound.duration > LONGEST ) return say( `長すぎます。${ LONGEST / 60 }分までの声を使ってください。` ); T.voice = v; T.label = label; $( 'credit' ).textContent = note; say(); app.refresh(); } catch ( e ) { console.warn( e ); if ( mine === turn ) say( e.message.startsWith( 'ENGINE' ) || e instanceof TypeError ? 'VOICEVOXで声を作れませんでした。VOICEVOXが起動しているか確かめてください。' : 'この音声ファイルは読み込めませんでした。' ); } finally { $( 'say' ).disabled = false; show(); }
+    try { const v = await make(); if ( mine !== turn ) return; if ( v.sound.duration > LONGEST ) return say( `長すぎます。${ LONGEST / 60 }分までの声を使ってください。` ); T.voice = v; T.label = label; app.tagged?.( v.tags ?? [] ); $( 'credit' ).textContent = note; say(); app.refresh(); } catch ( e ) { console.warn( e ); if ( mine === turn ) say( e.message === 'NO_WORDS' ? '話す言葉を書いてください。' : e.message.startsWith( 'ENGINE' ) || e instanceof TypeError ? 'VOICEVOXで声を作れませんでした。VOICEVOXが起動しているか確かめてください。' : 'この音声ファイルは読み込めませんでした。' ); } finally { $( 'say' ).disabled = false; show(); }
   }
   async function engine() { if ( people ) return; try { people = await voices(); $( 'who' ).replaceChildren( ...people.map( ( p ) => new Option( p.name, p.id ) ) ); } catch { people = null; } show(); }
   $( 'voiceKind' ).onclick = ( e ) => { if ( e.target.dataset.v ) { mode = e.target.dataset.v; if ( mode === 'text' ) engine(); show(); } }; $( 'engineTry' ).onclick = engine;
@@ -108,7 +108,7 @@ export function setupTalk( app ) {
       if ( ! T.mouth ) return; const t = T.now, k = T.voice?.track; if ( T.editing || t === null || ! k ) { T.mouth.set( preview, 0 ); return; }
       T.mouth.set( ...k.at( t ) ); const b = k.body( t ), on = Math.min( 1, Math.max( 0, Math.min( t / 0.4, ( k.end + 0.5 - t ) / 0.4 ) ) ); avatar.lean( b.nod * T.set.move, ( b.tilt + 1.2 * on * Math.sin( t * 5.2 ) ) * T.set.move );
     },
-    opened() { stop(); T.mouth?.box?.removeFromParent(); T.mouth = null; T.editing = false; kind = 'shut'; line = lower = null; marks = []; T.voice = null; T.now = null; $( 'credit' ).textContent = ''; T.set.arms = app.avatar()?.armsDown() ?? 0; if ( app.avatar() ) app.avatar().arms = T.set.arms; show(); },
+    opened() { stop(); T.mouth?.box?.removeFromParent(); T.mouth = null; T.editing = false; kind = 'shut'; line = lower = null; marks = []; T.voice = null; T.now = null; app.tagged?.( [] ); $( 'credit' ).textContent = ''; T.set.arms = app.avatar()?.armsDown() ?? 0; if ( app.avatar() ) app.avatar().arms = T.set.arms; show(); },
   } ) );
   return T;
 }
