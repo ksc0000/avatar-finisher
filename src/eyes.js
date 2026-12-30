@@ -26,6 +26,7 @@ function surface( P, cx, cy, r ) {
 const VERT = [ '#include <common>', '#include <common>\nattribute vec3 aRest; varying vec3 vEye;' ], VERT2 = [ '#include <begin_vertex>', '#include <begin_vertex>\nvEye = aRest;' ];
 const FRAG = /* glsl */ `
 varying vec3 vEye; uniform sampler2D tPlate, tBare, tLids; uniform vec4 uEyeBox; uniform float uFit[ 12 ], uOff; uniform vec4 uShut; uniform mat3 uHeadTurn; float eyeSmooth = 0.0; vec3 eyeUp = vec3( 0.0, 0.0, 1.0 ); // shut: left, right, smile, on
+uniform float uInkGamma; vec3 tInk( vec3 c ) { return pow( c, vec3( uInkGamma ) ); }
 // the colour of this spot of the face while the lids move; w: how much of it to use
 vec4 eyeColour( vec3 p ) {
   vec2 q = ( p.xy - uEyeBox.xy ) / uEyeBox.zw; if ( uShut.w < 0.5 || q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0 ) return vec4( 0.0 );
@@ -42,6 +43,7 @@ vec4 eyeColour( vec3 p ) {
   // open eye, then the bare lids above and below, then the lash on the edge of the upper one
   vec3 bare = texture2D( tBare, q ).rgb, col = texture2D( tPlate, q ).rgb; float lid = smoothstep( L - f, L + f, y );
   col = mix( col, bare, max( lid, 1.0 - smoothstep( low - f, low + f, y ) ) ); vec4 lash = texture2D( tPlate, vec2( q.x, mix( a.y, a.x, clamp( ( y - L ) / max( 1e-5, top - L ), 0.0, 1.0 ) ) ) );
+  vec4 ink = texture2D( tLids, vec2( q.x, 0.875 ) ); lash.rgb = mix( lash.rgb, tInk( ink.rgb ), ink.a ); // hidden by hair or glasses: a plain stroke in the lash colour
   col = mix( col, lash.rgb, lid * ( 1.0 - smoothstep( top - f, top + f, y ) ) );
   return vec4( col, smoothstep( 0.0, 0.08, k ) * edge );
 }
@@ -53,6 +55,11 @@ function bareFace( px, W, H, gone ) {
   while ( L.w > 2 && L.h > 2 ) { const w = L.w + 1 >> 1, h = L.h + 1 >> 1, c = new Float32Array( w * h * 4 ); for ( let y = 0; y < L.h; y ++ ) for ( let x = 0; x < L.w; x ++ ) { const i = ( y * L.w + x ) * 4, o = ( ( y >> 1 ) * w + ( x >> 1 ) ) * 4; for ( let k = 0; k < 4; k ++ ) c[ o + k ] += L.c[ i + k ] * ( k < 3 ? L.c[ i + 3 ] : 1 ); } for ( let i = 0; i < c.length; i += 4 ) if ( c[ i + 3 ] ) { for ( let k = 0; k < 3; k ++ ) c[ i + k ] /= c[ i + 3 ]; c[ i + 3 ] = 1; } all.push( L = { w, h, c } ); }
   for ( let n = all.length - 2; n >= 0; n -- ) { const a = all[ n ], b = all[ n + 1 ]; for ( let y = 0; y < a.h; y ++ ) for ( let x = 0; x < a.w; x ++ ) { const i = ( y * a.w + x ) * 4; if ( a.c[ i + 3 ] ) continue; const u = clamp( x / 2 - 0.25, 0, b.w - 1 ), v = clamp( y / 2 - 0.25, 0, b.h - 1 ), p = Math.floor( u ), q = Math.floor( v ), p1 = Math.min( b.w - 1, p + 1 ), q1 = Math.min( b.h - 1, q + 1 ), g = u - p, t = v - q; for ( let k = 0; k < 3; k ++ ) a.c[ i + k ] = mix( mix( b.c[ ( q * b.w + p ) * 4 + k ], b.c[ ( q * b.w + p1 ) * 4 + k ], g ), mix( b.c[ ( q1 * b.w + p ) * 4 + k ], b.c[ ( q1 * b.w + p1 ) * 4 + k ], g ), t ); } }
   const out = new Uint8Array( W * H * 4 ).fill( 255 ); for ( let i = 0; i < W * H; i ++ ) for ( let k = 0; k < 3; k ++ ) out[ i * 4 + k ] = all[ 0 ].c[ i * 4 + k ]; return out;
+}
+
+/** frees marked islands smaller than n pixels */
+function crumbs( a, W, H, n ) {
+  const seen = new Uint8Array( W * H ); for ( let s = 0; s < W * H; s ++ ) { if ( ! a[ s ] || seen[ s ] ) continue; const list = [ s ]; seen[ s ] = 1; for ( let k = 0; k < list.length; k ++ ) { const i = list[ k ], x = i % W; for ( const j of [ x ? i - 1 : - 1, x < W - 1 ? i + 1 : - 1, i - W, i + W ] ) if ( j >= 0 && j < W * H && a[ j ] && ! seen[ j ] ) { seen[ j ] = 1; list.push( j ); } } if ( list.length < n ) for ( const i of list ) a[ i ] = 0; }
 }
 
 /** grows the marked pixels ( to = 1 ) or the free ones ( to = 0 ) by n */
@@ -98,20 +105,20 @@ export class Eyes {
       }
       spread( hair, W, H, from, to, 4, 0 ); spread( hair, W, H, from, to, 7, 1 ); // thin rims belong to the lash; real hair grows a little, to cover its soft edge
       // foot and top of the lash, and the line under the eye, column by column
-      const more = Math.round( wide * 0.35 ), A = Math.max( from, a - more ), Z = Math.min( to, z + more ), foot = [], thick = [], under = [], dark = ( x, y ) => lum( spot( x, y ) ) < sl * 0.45; for ( let x = A; x <= Z; x ++ ) {
+      const more = Math.round( wide * 0.35 ), A = Math.max( from, a - more ), Z = Math.min( to, z + more ), foot = [], thick = [], under = [], lost = [], dark = ( x, y ) => lum( spot( x, y ) ) < sl * 0.45; for ( let x = A; x <= Z; x ++ ) {
         const g0 = upper( x ); let y = g0, n = 0;
         if ( ! dark( x, g0 - h * 0.1 ) || x < a || x > z ) { y = g0 - h * 0.1; while ( n < h * 0.4 && ! ( dark( x, y + n ) && dark( x, y + n + h * 0.04 ) ) ) n ++; y = n < h * 0.4 ? y + n : g0; } // over the white of the eye the lash is easy to find
-        foot.push( y ); let v = y, gap = 0, last = y; for ( ; v < y + h * 0.75; v ++ ) { const i = spot( x, v ); if ( hair[ i ] ) break; if ( far( i, skin ) > 0.17 && lum( i ) < sl * 0.8 ) { last = v; gap = 0; } else if ( ++ gap > h * 0.05 ) break; } thick.push( last - y + h * 0.02 );
+        foot.push( y ); let v = y, gap = 0, last = y, hit = 0; for ( ; v < y + h * 0.75; v ++ ) { const i = spot( x, v ); if ( hair[ i ] ) { hit = 1; break; } if ( far( i, skin ) > 0.17 && lum( i ) < sl * 0.8 ) { last = v; gap = 0; } else if ( ++ gap > h * 0.05 ) break; } thick.push( last - y + h * 0.02 ); lost.push( hit && last - y < h * 0.12 || last - y < h * 0.03 ? 1 : 0 );
         const d = lower( x ); let g = 0, end = d; for ( v = d; v > d - h * 0.32; v -- ) { if ( far( spot( x, v ), skin ) > 0.12 ) { end = v; g = 0; } else if ( ++ g > h * 0.05 ) break; } under.push( end - h * 0.03 );
       }
-      const q = Math.max( 2, Math.round( wide * 0.02 ) ), F = blur( calm( foot, q * 2 ), q ), usual = median( thick.slice( a - A, z - A + 1 ) ), N = blur( calm( thick, q * 2 ).map( ( v ) => Math.min( v, usual * 1.5 ) ), q ), U = blur( under, q ), yb = b[ 1 ], n = z - a, ends = ( t ) => [ mix( l[ 1 ], yb, t ), mix( r[ 1 ], yb, t ) ], [ p0, p1 ] = ends( 0.6 ), [ s0, s1 ] = ends( 0.55 );
+      const q = Math.max( 2, Math.round( wide * 0.02 ) ), F = blur( calm( foot, q * 2 ), q ), all = thick.slice( a - A, z - A + 1 ), usual = Math.max( h * 0.1, median( all.slice() ) ), X = blur( lost, q ), N = blur( calm( thick, q * 2 ).map( ( v ) => Math.min( v, usual * 1.5 ) ), q ), U = blur( under, q ), yb = b[ 1 ], n = z - a, ends = ( t ) => [ mix( l[ 1 ], yb, t ), mix( r[ 1 ], yb, t ) ], [ p0, p1 ] = ends( 0.6 ), [ s0, s1 ] = ends( 0.55 );
       for ( let x = from; x <= to; x ++ ) {
-        const i = clamp( x, A, Z ) - A, t = clamp( ( x - a ) / n, 0, 1 ), bow = 4 * t * ( 1 - t ), out = Math.max( 0, a - x, x - z ) / ( wide * 0.32 ), ft = F[ i ], up = ft + N[ i ], lo = Math.min( U[ i ], ft - 1 ), shut = mix( p0, p1, t ) + ( yb + h * 0.09 - ( p0 + p1 ) / 2 ) * bow, smile = mix( s0, s1, t ) + ( yb + h * 0.62 - ( s0 + s1 ) / 2 ) * bow;
-        e.top[ x ] = up; e.low[ x ] = lo; const g = Math.max( up, smile + N[ i ] ) + h * 0.8, o = x * 4; T.set( [ up / H, ft / H, lo / H, k ], o ); T.set( [ Math.min( shut, ft ) / H, smile / H, g / H, ( lo - h * 0.6 ) / H ], W * 4 + o ); T.set( [ sm( 1 - out ), cx / W, cy / H, R / H ], W * 8 + o );
+        const i = clamp( x, A, Z ) - A, t = clamp( ( x - a ) / n, 0, 1 ), bow = 4 * t * ( 1 - t ), out = Math.max( 0, a - x, x - z ) / ( wide * 0.32 ), ft = F[ i ], taper = Math.sqrt( clamp( 4 * t * ( 1 - t ) * 1.5, 0, 1 ) ), th = mix( N[ i ], usual * 0.8 * taper, X[ i ] ), up = ft + th, lo = Math.min( U[ i ], ft - 1 ), shut = mix( p0, p1, t ) + ( yb + h * 0.09 - ( p0 + p1 ) / 2 ) * bow, smile = mix( s0, s1, t ) + ( yb + h * 0.62 - ( s0 + s1 ) / 2 ) * bow;
+        e.top[ x ] = up; e.low[ x ] = lo; const g = Math.max( up, smile + th ) + h * 0.8, o = x * 4; T.set( [ up / H, ft / H, lo / H, k ], o ); T.set( [ Math.min( shut, ft ) / H, smile / H, g / H, ( lo - h * 0.6 ) / H ], W * 4 + o ); T.set( [ sm( 1 - out ), cx / W, cy / H, R / H ], W * 8 + o ); T.set( [ ...ink, X[ i ] ], W * 12 + o );
       }
       return e;
     } );
-    this.hair = hair; const gone = this.gone = hair.slice(); // the bare face: without hair, eyes and stray lashes
+    crumbs( hair, W, H, ( this.eyes[ 0 ].h * 0.5 ) ** 2 ); this.hair = hair; const gone = this.gone = hair.slice(); // the bare face: without hair, eyes and stray lashes
     for ( let x = 0; x < W; x ++ ) { const k = x > this.split ? 1 : 0, e = this.eyes[ k ], [ l, r ] = M[ k ], wide = r[ 0 ] - l[ 0 ], inside = x > l[ 0 ] - wide * 0.03 && x < r[ 0 ] + wide * 0.03, by = e.h * 0.06; for ( let y = 0; y < H; y ++ ) { const i = y * W + x; if ( inside && y > e.low[ x ] - by && y < e.top[ x ] + by || far( i, e.skin ) > 0.3 || lum( i ) < e.sl * 0.72 ) gone[ i ] = 1; } }
     spread( gone, W, H, 0, W, 3, 1 );
   }
@@ -120,7 +127,7 @@ export class Eyes {
     for ( const p of this.avatar.parts ) {
       const m = p.mats?.[ look ]; if ( ! m || ! p.map || this.done.some( ( d ) => d.m === m ) ) continue; const before = m.onBeforeCompile, key = m.customProgramCacheKey, plate = this.plate( look, p ), clay = look !== 'original';
       m.onBeforeCompile = ( sh, r ) => {
-        before.call( m, sh, r ); Object.assign( sh.uniforms, this.uniforms, plate ); sh.vertexShader = ( clay ? sh.vertexShader.replace( '#include <common>', '#include <common>\nvarying vec3 vEye;' ) : sh.vertexShader.replace( ...VERT ) ).replace( ...VERT2 );
+        before.call( m, sh, r ); Object.assign( sh.uniforms, this.uniforms, plate, { uInkGamma: { value: clay ? 1 : 2.2 } } ); sh.vertexShader = ( clay ? sh.vertexShader.replace( '#include <common>', '#include <common>\nvarying vec3 vEye;' ) : sh.vertexShader.replace( ...VERT ) ).replace( ...VERT2 );
         sh.fragmentShader = sh.fragmentShader.replace( '#include <common>', '#include <common>\n' + FRAG ); sh.fragmentShader = sh.fragmentShader.replace( '#include <emissivemap_fragment>', 'if ( eyeSmooth > 0.0 ) normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( uHeadTurn * eyeUp, 0.0 ) ).xyz ), eyeSmooth ) );\n#include <emissivemap_fragment>' ); const at = clay ? 'vec4 cData =' : '#include <map_fragment>';
         sh.fragmentShader = sh.fragmentShader.replace( at, clay ? 'vec4 eyeC = eyeColour( vEye ); cTex = mix( cTex, vec4( eyeC.rgb, 0.0 ), eyeC.w );\n' + at : 'vec4 eyeC = eyeColour( vEye ); vec3 plain = diffuseColor.rgb;\n' + at + '\ndiffuseColor.rgb = mix( diffuseColor.rgb, plain * eyeC.rgb, eyeC.w );' );
       };
