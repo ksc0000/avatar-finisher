@@ -2,6 +2,7 @@
 // The wig is written into a copy of the opened GLB, without the hair that was there. Opened again, it is a character like any other.
 import * as THREE from 'three';
 import { split, join } from './glb.js';
+import { tone } from './peel.js';
 
 const V = ( ...a ) => new THREE.Vector3( ...a ), clamp = ( x, a = 0, b = 1 ) => Math.min( b, Math.max( a, x ) ), mix = ( a, b, k ) => a + ( b - a ) * k, soft = ( x, a, b ) => { const k = clamp( ( x - a ) / ( b - a ) ); return k * k * ( 3 - 2 * k ); };
 const dice = ( seed ) => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul( seed ^ seed >>> 15, 1 | seed ); t = t + Math.imul( t ^ t >>> 7, 61 | t ) ^ t; return ( ( t ^ t >>> 14 ) >>> 0 ) / 4294967296; };
@@ -64,7 +65,7 @@ export function makeWig( S, style, body, seed = 7 ) {
       if ( i ) for ( let k = 0; k < RING; k ++ ) { const a = base + ( i - 1 ) * ( RING + 1 ) + k, b = a + RING + 1; out.I.push( a, b, a + 1, a + 1, b, b + 1 ); }
     }
   }
-  const { long, side, tails = 0, curl, wave = 0, fringe = 'soft' } = style, updo = tails > 0;
+  const { long = 0, side = 0, tails = 0, curl, wave = 0, fringe = 'soft' } = style, updo = tails > 0;
   const outside = ( p, gap ) => { // out of the body and out of the head
     const x = p.x - c.x, z = p.z - c.z, d = Math.hypot( x, z ) || 1e-6, way = Math.atan2( x, z ), q = ( p.y - c.y ) / r.y; let need = body ? body( p.y, way ) + gap : 0; if ( Math.abs( q ) < 1 ) need = Math.max( need, Math.sqrt( 1 - q * q ) * 1.05 / Math.hypot( Math.sin( way ) / r.x, Math.cos( way ) / r.z ) + gap ); if ( d < need ) { p.x = c.x + x / d * need; p.z = c.z + z / d * need; } return p;
   };
@@ -80,11 +81,12 @@ export function makeWig( S, style, body, seed = 7 ) {
   const share = ( L, from ) => { let a = 0, b = 0; for ( let i = 1; i < L.length; i ++ ) { const d = L[ i ].distanceTo( L[ i - 1 ] ); b += d; if ( i <= from ) a += d; } return a / b; };
   const hang = ( L, w, h, joints, more ) => lock( L, w, h, { loose: share( L, 9 ), joints, ...more } );
   if ( S.lining ) { const { A, T, at } = S.lining, base = out.P.length / 3, last = 27, P = []; // skin where the old hair had grown together with the face
-    for ( let j = 0; j <= last; j ++ ) for ( let i = 0; i <= A; i ++ ) { const p = on( ( i + 0.5 ) / A * 2 * Math.PI - Math.PI, ( j + 0.5 ) / T * Math.PI, at( i, j ) ); P.push( p ); const nn = V( ( p.x - c.x ) / r.x ** 2, ( p.y - c.y ) / r.y ** 2, ( p.z - c.z ) / r.z ** 2 ).normalize(); out.P.push( ...p.toArray() ); out.N.push( ...nn.toArray() ); out.UV.push( 0.5, 0.952 ); out.J.push( 0, 0, 0, 0 ); out.W.push( 1, 0, 0, 0 ); }
+    for ( let j = 0; j <= last; j ++ ) for ( let i = 0; i <= A; i ++ ) { const p = on( ( i + 0.5 ) / A * 2 * Math.PI - Math.PI, ( j + 0.5 ) / T * Math.PI, at( i, j ) * ( style.bare ? 1 - 0.16 * soft( - Math.cos( ( i + 0.5 ) / A * 2 * Math.PI - Math.PI ), - 0.1, 0.5 ) : 1 ) ); P.push( p ); const nn = V( ( p.x - c.x ) / r.x ** 2, ( p.y - c.y ) / r.y ** 2, ( p.z - c.z ) / r.z ** 2 ).normalize(); out.P.push( ...p.toArray() ); out.N.push( ...nn.toArray() ); out.UV.push( 0.5, 0.952 ); out.J.push( 0, 0, 0, 0 ); out.W.push( 1, 0, 0, 0 ); }
     for ( let j = 0; j < last; j ++ ) for ( let i = 0; i < A; i ++ ) { const a = base + j * ( A + 1 ) + i, b = a + A + 1; out.I.push( a, b, a + 1, a + 1, b, b + 1 ); } }
   // the cap closes the head: everything but the face
-  { const NA = 48, NT = 20, base = out.P.length / 3; for ( let j = 0; j <= NT; j ++ ) for ( let i = 0; i <= NA; i ++ ) { const ang = i / NA * 2 * Math.PI, face = soft( Math.cos( ang ), - 0.15, 0.75 ), most = mix( 2.3, 0.9, face ), tip = j / NT * most, p = on( ang, tip, updo ? 1.025 - 0.025 * soft( tip, 0.7, 1.2 ) : 1 ), nn = round( p ), high = clamp( ( p.y - eyeY ) / ( c.y + r.y - eyeY ) ); out.P.push( ...p.toArray() ); out.N.push( ...nn.toArray() ); out.UV.push( i / NA * 4, 0.45 * ( 1 - high ) ); out.J.push( 0, 0, 0, 0 ); out.W.push( 1, 0, 0, 0 ); }
+  { const NA = 48, NT = 20, base = out.P.length / 3; for ( let j = 0; j <= NT; j ++ ) for ( let i = 0; i <= NA; i ++ ) { const ang = i / NA * 2 * Math.PI, face = soft( Math.cos( ang ), - 0.15, 0.75 ), most = mix( 2.3, 0.9, face ), tip = j / NT * most, p = on( ang, tip, style.bare ? 0.9 : updo ? 1.025 - 0.025 * soft( tip, 0.7, 1.2 ) : 1 ), nn = round( p ), high = clamp( ( p.y - eyeY ) / ( c.y + r.y - eyeY ) ); out.P.push( ...p.toArray() ); out.N.push( ...nn.toArray() ); out.UV.push( i / NA * 4, 0.45 * ( 1 - high ) ); out.J.push( 0, 0, 0, 0 ); out.W.push( 1, 0, 0, 0 ); }
     for ( let j = 0; j < NT; j ++ ) for ( let i = 0; i < NA; i ++ ) { const a = base + j * ( NA + 1 ) + i, b = a + NA + 1; out.I.push( a, b, a + 1, a + 1, b, b + 1 ); } }
+  if ( style.bare ) return out; // only what goes under another hair
   const joints = long > 1.5 ? 4 : 2, back = 1.12; // radians from the front where the back begins
   if ( ! updo ) { // three layers; locks lean together in twos and threes, and no two are of one width or length
     for ( const [ count, k, extra, w, thick ] of [ [ 11, 1.03, 0.02, 1.7, 0.05 ], [ 10, 1.065, 0.06, 1.55, 0.06 ], [ 7, 1.1, - 0.16, 0.9, 0.045 ] ] ) { const gap = ( 2 * Math.PI - 2 * back ) / count;
@@ -122,7 +124,7 @@ async function paint( hex, tieHex, skinHex ) { // down the lock: darker roots, a
 }
 
 /** a copy of the opened file without its hair and with the wig on. The avatar must stand as opened */
-export async function wearWig( avatar, bare, style, hex, tie, seed ) {
+export async function wearWig( avatar, bare, style, hex, tie, seed, shell = null ) {
   avatar.atRest(); const S = skull( avatar, bare ), wig = makeWig( S, style, shoulders( avatar, S, bare ), seed ), { json, bin } = split( avatar.source.buffer ), extra = [], assoc = avatar.source.associations, node = assoc.get( avatar.head )?.nodes; if ( node === undefined ) throw new Error( 'NO_NODE' );
   json.bufferViews ??= []; json.accessors ??= []; const view = ( array, target ) => { const v = { buffer: 0, byteOffset: 0, byteLength: array.byteLength, ...( target ? { target } : {} ) }; json.bufferViews.push( v ); array.view = v; extra.push( array ); return json.bufferViews.length - 1; };
   const add = ( array, type, count, more = {}, target ) => { json.accessors.push( { bufferView: view( array, target ), componentType: { Float32Array: 5126, Uint32Array: 5125, Uint16Array: 5123 }[ array.constructor.name ], count, type, ...more } ); return json.accessors.length - 1; };
@@ -136,6 +138,29 @@ export async function wearWig( avatar, bare, style, hex, tie, seed ) {
   json.materials.push( { name: 'Wig', doubleSided: true, pbrMetallicRoughness: { baseColorTexture: { index: json.textures.length - 1 }, metallicFactor: 0, roughnessFactor: 0.5 } } );
   json.skins.push( { joints: ids, inverseBindMatrices: add( new Float32Array( world.flatMap( ( m ) => m.clone().invert().toArray() ) ), 'MAT4', ids.length ) } );
   json.meshes.push( { name: 'Wig', primitives: [ { attributes: { POSITION: add( P, 'VEC3', n, { min: lim[ 0 ], max: lim[ 1 ] }, 34962 ), NORMAL: add( new Float32Array( wig.N ), 'VEC3', n, {}, 34962 ), TEXCOORD_0: add( new Float32Array( wig.UV ), 'VEC2', n, {}, 34962 ), JOINTS_0: add( new Uint16Array( wig.J ), 'VEC4', n, {}, 34962 ), WEIGHTS_0: add( new Float32Array( wig.W ), 'VEC4', n, {}, 34962 ) }, indices: add( new Uint32Array( wig.I ), 'SCALAR', wig.I.length, {}, 34963 ), material: json.materials.length - 1 } ] } );
+  if ( shell ) for ( const h of shell( S ) ) { // hair that was modelled for another character, riding on the head
+    const m = h.P.length / 3, Q = new Float32Array( h.P ), box = [ [ 1e9, 1e9, 1e9 ], [ - 1e9, - 1e9, - 1e9 ] ]; for ( let i = 0; i < Q.length; i += 3 ) { v.fromArray( Q, i ).applyMatrix4( into ).toArray( Q, i ); for ( let q = 0; q < 3; q ++ ) { box[ 0 ][ q ] = Math.min( box[ 0 ][ q ], Q[ i + q ] ); box[ 1 ][ q ] = Math.max( box[ 1 ][ q ], Q[ i + q ] ); } }
+    json.images.push( { bufferView: view( h.image ), mimeType: 'image/png' } ); json.textures.push( { source: json.images.length - 1, sampler: json.samplers.push( { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 } ) - 1 } ); json.materials.push( { name: 'Hair', doubleSided: true, pbrMetallicRoughness: { baseColorTexture: { index: json.textures.length - 1 }, metallicFactor: 0, roughnessFactor: 0.6 } } );
+    json.meshes[ json.meshes.length - 1 ].primitives.push( { attributes: { POSITION: add( Q, 'VEC3', m, { min: box[ 0 ], max: box[ 1 ] }, 34962 ), NORMAL: add( new Float32Array( h.N ), 'VEC3', m, {}, 34962 ), TEXCOORD_0: add( new Float32Array( h.UV ), 'VEC2', m, {}, 34962 ), JOINTS_0: add( new Uint16Array( m * 4 ), 'VEC4', m, {}, 34962 ), WEIGHTS_0: add( Float32Array.from( { length: m * 4 }, ( _, i ) => i % 4 ? 0 : 1 ), 'VEC4', m, {}, 34962 ) }, indices: add( new Uint32Array( h.I ), 'SCALAR', h.I.length, {}, 34963 ), material: json.materials.length - 1 } ); }
   json.nodes.push( { name: 'Wig', mesh: json.meshes.length - 1, skin: json.skins.length - 1 } ); json.scenes[ json.scene ?? 0 ].nodes.push( json.nodes.length - 1 );
   return join( json, bin, extra );
+}
+
+/** the modelled hair of another character, sized for the head it is given to. donor stands as opened; bare: its peel, untouched. -> a shell for wearWig */
+export async function lendHair( donor, bare, recolour = null ) {
+  const lots = []; for ( let n = 0; n < donor.parts.length; n ++ ) { const p = donor.parts[ n ], g = p.sourceGeometry, ix = g.index.array, R = g.attributes.aRest, NN = g.attributes.aRestN ?? g.attributes.normal, uv = g.attributes.uv, keep = bare.keep[ n ], T = keep.length;
+    const id = new Map(), pid = new Int32Array( R.count ); for ( let i = 0; i < R.count; i ++ ) { const s = `${ Math.round( R.getX( i ) * 1e4 ) },${ Math.round( R.getY( i ) * 1e4 ) },${ Math.round( R.getZ( i ) * 1e4 ) }`; let q = id.get( s ); if ( q === undefined ) id.set( s, q = id.size ); pid[ i ] = q; }
+    const up = Int32Array.from( { length: id.size }, ( _, i ) => i ), root = ( i ) => { while ( up[ i ] !== i ) i = up[ i ] = up[ up[ i ] ]; return i; }, size = new Map(); for ( let t = 0; t < T; t ++ ) if ( ! keep[ t ] ) { const a = root( pid[ ix[ t * 3 ] ] ); for ( const k of [ 1, 2 ] ) up[ root( pid[ ix[ t * 3 + k ] ] ) ] = root( a ); }
+    for ( let t = 0; t < T; t ++ ) if ( ! keep[ t ] ) { const a = root( pid[ ix[ t * 3 ] ] ); size.set( a, ( size.get( a ) || 0 ) + 1 ); } const all = [ ...size.values() ].reduce( ( a, b ) => a + b, 0 );
+    const back = new Map(), h = { P: [], N: [], UV: [], I: [] }; for ( let t = 0; t < T; t ++ ) if ( ! keep[ t ] && size.get( root( pid[ ix[ t * 3 ] ] ) ) > all * 0.004 ) for ( let k = 0; k < 3; k ++ ) { const i = ix[ t * 3 + k ]; let j = back.get( i ); if ( j === undefined ) { back.set( i, j = h.P.length / 3 ); h.P.push( R.getX( i ), R.getY( i ), R.getZ( i ) ); h.N.push( NN.getX( i ), NN.getY( i ), NN.getZ( i ) ); h.UV.push( uv.getX( i ), uv.getY( i ) ); } h.I.push( j ); }
+    if ( ! h.I.length ) continue; const im = p.map.image, c = new OffscreenCanvas( Math.min( 2048, im.width ), Math.min( 2048, im.height ) ), x = c.getContext( '2d' ); x.drawImage( im, 0, 0, c.width, c.height ); if ( recolour ) recolour( x, c.width, c.height ); h.image = new Uint8Array( await ( await c.convertToBlob( { type: 'image/png' } ) ).arrayBuffer() ); lots.push( h ); }
+  const D = skull( donor, { ...bare, keep: bare.keep.map( ( k ) => k.slice() ) } );
+  return ( S ) => { const k = [ S.r.x / D.r.x, S.r.y / D.r.y, S.r.z / D.r.z ], q = ( k[ 0 ] + k[ 1 ] + k[ 2 ] ) / 3; return lots.map( ( h ) => ( { ...h, P: h.P.map( ( v, i ) => { const a = [ 'x', 'y', 'z' ][ i % 3 ]; return S.c[ a ] + ( v - D.c[ a ] ) * ( k[ i % 3 ] * 0.5 + q * 0.5 ) * 1.01; } ) } ) ); };
+}
+
+/** for lendHair: gives the hair another colour, keeping its light and shade; ribbons and other colours stay. hair: bare.hair */
+export function dye( hair, hex ) {
+  const to = new THREE.Color( hex ), Y = ( r, g, b ) => 0.2126 * r + 0.7152 * g + 0.0722 * b, lin = Float32Array.from( { length: 256 }, ( _, i ) => i / 255 > 0.04045 ? ( ( i / 255 + 0.055 ) / 1.055 ) ** 2.4 : i / 255 / 12.92 ), out = ( v ) => 255 * ( v > 0.0031308 ? 1.055 * v ** ( 1 / 2.4 ) - 0.055 : 12.92 * v ), base = Math.max( 0.012, hair[ 0 ] ** 3 );
+  return ( x, W, H ) => { const im = x.getImageData( 0, 0, W, H ), d = im.data; for ( let i = 0; i < d.length; i += 4 ) { const c = tone( d[ i ], d[ i + 1 ], d[ i + 2 ] ), k = 1 - soft( Math.hypot( c[ 1 ] - hair[ 1 ], c[ 2 ] - hair[ 2 ] ), 0.075, 0.12 ); if ( k <= 0 ) continue;
+    const l = clamp( Y( lin[ d[ i ] ], lin[ d[ i + 1 ] ], lin[ d[ i + 2 ] ] ) / base, 0.15, 2.2 ), g = l ** 0.8, white = clamp( ( g - 1 ) * 0.35 ); [ to.r, to.g, to.b ].forEach( ( v, q ) => { const n = out( Math.min( 1, v * Math.min( g, 1.25 ) * ( 1 - white ) + white ) ); d[ i + q ] += ( n - d[ i + q ] ) * k; } ); } x.putImageData( im, 0, 0 ); };
 }
