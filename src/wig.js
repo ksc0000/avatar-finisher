@@ -108,10 +108,18 @@ function fitHair( taken, S, body, { long = 1, size = 1 } ) {
   return lots;
 }
 
+/** crumbs below the head that the old hair leaves behind: small pieces that hung on it and now hang on nothing */
+function sweep( avatar, bare ) {
+  avatar.parts.forEach( ( p, n ) => { const R = p.sourceGeometry.attributes.aRest, ix = p.sourceGeometry.index.array, keep = bare.keep[ n ], id = new Map(), pid = new Int32Array( R.count ); for ( let i = 0; i < R.count; i ++ ) { const s = `${ Math.round( R.getX( i ) * 2e4 ) },${ Math.round( R.getY( i ) * 2e4 ) },${ Math.round( R.getZ( i ) * 2e4 ) }`; let q = id.get( s ); if ( q === undefined ) id.set( s, q = id.size ); pid[ i ] = q; }
+    const up = Int32Array.from( { length: id.size }, ( _, i ) => i ), root = ( i ) => { while ( up[ i ] !== i ) i = up[ i ] = up[ up[ i ] ]; return i; }, cut = new Uint8Array( id.size ), size = new Int32Array( id.size ), torn = new Uint8Array( id.size ); keep.forEach( ( k, t ) => { for ( let q = 0; q < 3; q ++ ) { const v = pid[ ix[ t * 3 + q ] ]; if ( ! k ) cut[ v ] = 1; else if ( q ) up[ root( v ) ] = root( pid[ ix[ t * 3 ] ] ); } } );
+    keep.forEach( ( k, t ) => { if ( ! k ) return; const r = root( pid[ ix[ t * 3 ] ] ); size[ r ] = Math.min( 1e9, size[ r ] + 1 ); for ( let q = 0; q < 3; q ++ ) if ( cut[ pid[ ix[ t * 3 + q ] ] ] ) torn[ r ] = 1; if ( R.getY( ix[ t * 3 ] ) > bare.eyeY - bare.span ) size[ r ] = 1e9; } ); // nothing of the face
+    keep.forEach( ( k, t ) => { if ( k ) { const r = root( pid[ ix[ t * 3 ] ] ); if ( torn[ r ] && size[ r ] < keep.length * 0.005 ) keep[ t ] = 0; } } ); } );
+}
+
 /** a copy of the opened file without its hair and with the hair of another character on. The avatar must stand as opened. how: { hex or null for the colour it has, long, size } -> { bytes, chains } */
 export async function wearHair( renderer, avatar, bare, taken, how = {} ) {
   avatar.atRest(); const S = skull( avatar, bare ), { json, bin } = split( avatar.source.buffer ), extra = [], assoc = avatar.source.associations, node = assoc.get( avatar.head )?.nodes; if ( node === undefined ) throw new Error( 'NO_NODE' );
-  const lots = fitHair( taken, S, shoulders( avatar, S, bare ), how ), locks = strandsOf( lots, bare, S ), patch = mendFace( renderer, avatar, bare, S );
+  sweep( avatar, bare ); const lots = fitHair( taken, S, shoulders( avatar, S, bare ), how ), locks = strandsOf( lots, bare, S ), patch = mendFace( renderer, avatar, bare, S );
   for ( const k of [ 'bufferViews', 'accessors', 'images', 'textures', 'samplers', 'materials', 'skins' ] ) json[ k ] ??= [];
   const view = ( array, target ) => { const v = { buffer: 0, byteOffset: 0, byteLength: array.byteLength, ...( target ? { target } : {} ) }; json.bufferViews.push( v ); array.view = v; extra.push( array ); return json.bufferViews.length - 1; };
   const add = ( array, type, count, more = {}, target ) => { json.accessors.push( { bufferView: view( array, target ), componentType: { Float32Array: 5126, Uint32Array: 5125, Uint16Array: 5123 }[ array.constructor.name ], count, type, ...more } ); return json.accessors.length - 1; };
