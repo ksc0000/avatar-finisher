@@ -108,6 +108,7 @@ export function setupTalk( app ) {
       if ( ! T.mouth ) return; const t = T.now, k = T.voice?.track; if ( T.editing || t === null || ! k ) { T.mouth.set( preview, 0 ); return; }
       T.mouth.set( ...k.at( t ) ); const b = k.body( t ), on = Math.min( 1, Math.max( 0, Math.min( t / 0.4, ( k.end + 0.5 - t ) / 0.4 ) ) ); avatar.lean( b.nod * T.set.move, ( b.tilt + 1.2 * on * Math.sin( t * 5.2 ) ) * T.set.move );
     },
+    held: () => ( { kind, line: T.mouth ? line : null, lower, voice: T.voice, credit: $( 'credit' ).textContent, arms: T.set.arms } ), back( h ) { T.voice = h.voice; $( 'credit' ).textContent = h.credit; T.set.arms = app.avatar().arms = h.arms; if ( h.line ) { kind = h.kind; line = h.line; lower = h.lower; build(); } show(); },
     opened() { stop(); T.mouth?.box?.removeFromParent(); T.mouth = null; T.editing = false; kind = 'shut'; line = lower = null; marks = []; T.voice = null; T.now = null; app.tagged?.( [] ); $( 'credit' ).textContent = ''; T.set.arms = app.avatar()?.armsDown() ?? 0; if ( app.avatar() ) app.avatar().arms = T.set.arms; show(); },
   } ) );
   return T;

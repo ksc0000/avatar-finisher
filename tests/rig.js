@@ -9,11 +9,12 @@ const PLAIN = [ // name, parent, position in the parent, box [ w, h, d ], box ce
 ];
 const HAIR = [ [ 'Head', 0, [ 0, 0.75, 0 ], [ 0.2, 0.22, 0.2 ], [ 0, 0.1, 0 ] ], ...[ 0, 1, 2 ].map( ( i ) => [ `Lock${ i }`, 9 + i, i ? [ 0, - 0.11, - 0.09 ] : [ 0, 0.1, - 0.15 ], [ 0.12, 0.14, 0.05 ], [ 0, - 0.07, 0 ] ] ) ];
 /** hair: with a head and a lock of three bones that no motion moves */
+const MANE = [ HAIR[ 0 ], [ 'Head', 0, [ 0, 0.75, 0 ], [ 0.12, 0.5, 0.05 ], [ 0, - 0.03, - 0.12 ], [ 8, 24, 3 ] ] ]; // hair that belongs to the head bone: no bones of its own
 export function makeRig( hair = false ) {
-  const BONES = hair ? [ ...PLAIN, ...HAIR ] : PLAIN;
+  const ALL = hair === 'mane' ? [ ...PLAIN, ...MANE ] : hair ? [ ...PLAIN, ...HAIR ] : PLAIN, BONES = hair === 'mane' ? ALL.slice( 0, - 1 ) : ALL;
   const P = [], N = [], J = [], W = [], I = [], world = [];
-  BONES.forEach( ( [ , parent, at, size, mid ], b ) => {
-    world[ b ] = at.map( ( v, i ) => v + ( parent < 0 ? 0 : world[ parent ][ i ] ) ); const g = new THREE.BoxGeometry( ...size, 4, 4, 8 ), base = P.length / 3, p = g.attributes.position, n = g.attributes.normal;
+  ALL.forEach( ( [ , parent, at, size, mid, seg = [ 4, 4, 8 ] ], at0 ) => { const b = Math.min( at0, BONES.length - 1 );
+    world[ b ] = at.map( ( v, i ) => v + ( parent < 0 ? 0 : world[ parent ][ i ] ) ); const g = new THREE.BoxGeometry( ...size, ...seg ), base = P.length / 3, p = g.attributes.position, n = g.attributes.normal;
     for ( let i = 0; i < p.count; i ++ ) { P.push( p.getX( i ) + mid[ 0 ] + world[ b ][ 0 ], p.getY( i ) + mid[ 1 ] + world[ b ][ 1 ], p.getZ( i ) + mid[ 2 ] + world[ b ][ 2 ] ); N.push( n.getX( i ), n.getY( i ), n.getZ( i ) ); J.push( b, 0, 0, 0 ); W.push( 1, 0, 0, 0 ); }
     for ( const i of g.index.array ) I.push( base + i );
   } );

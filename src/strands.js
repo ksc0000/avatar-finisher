@@ -17,15 +17,15 @@ function spread( n, links, P, sources, inside ) {
 
 /** bare: what peel() says is not hair. -> { chains, share( part, i ) } in rest space */
 export function findStrands( avatar, bare ) {
-  const { cx, eyeY, span, front } = bare, v = V(), id = new Map(), pid = [], P = [], hair = [];
+  if ( bare.gap < 0.045 ) throw new Error( 'SAME_COLOUR' ); const { cx, eyeY, span, front } = bare, v = V(), id = new Map(), pid = [], P = [], hair = [];
   avatar.parts.forEach( ( p, n ) => { // one number for all points at the same place
     const R = p.sourceGeometry.attributes.aRest, list = new Int32Array( R.count ); for ( let i = 0; i < R.count; i ++ ) { v.fromBufferAttribute( R, i ); const s = `${ Math.round( v.x * 2e4 ) },${ Math.round( v.y * 2e4 ) },${ Math.round( v.z * 2e4 ) }`; let q = id.get( s ); if ( q === undefined ) { id.set( s, q = id.size ); P.push( v.x, v.y, v.z ); } list[ i ] = q; } pid.push( list ); void n;
   } );
   const N = id.size, links = Array.from( { length: N }, () => [] ), isHair = new Uint8Array( N ), xs = [];
-  avatar.parts.forEach( ( p, n ) => { const ix = p.sourceGeometry.index.array, L = pid[ n ]; bare.keep[ n ].forEach( ( k, t ) => { const a = L[ ix[ t * 3 ] ], b = L[ ix[ t * 3 + 1 ] ], c = L[ ix[ t * 3 + 2 ] ]; if ( k ) { const y = P[ a * 3 + 1 ]; if ( y > eyeY - span * 0.45 && y < eyeY + span * 0.5 && P[ a * 3 + 2 ] > front - span * 1.3 ) xs.push( Math.abs( P[ a * 3 ] - cx ) ); return; } isHair[ a ] = isHair[ b ] = isHair[ c ] = 1; for ( const [ i, j ] of [ [ a, b ], [ b, c ], [ c, a ] ] ) { links[ i ].push( j ); links[ j ].push( i ); } } ); } );
+  avatar.parts.forEach( ( p, n ) => { const ix = p.sourceGeometry.index.array, L = pid[ n ]; bare.keep[ n ].forEach( ( k, t ) => { if ( ! k && bare.like && ! bare.like[ n ][ t ] && P[ L[ ix[ t * 3 ] ] * 3 + 1 ] < eyeY - span * 0.3 ) return; const a = L[ ix[ t * 3 ] ], b = L[ ix[ t * 3 + 1 ] ], c = L[ ix[ t * 3 + 2 ] ]; if ( k ) { const y = P[ a * 3 + 1 ]; if ( y > eyeY - span * 0.45 && y < eyeY + span * 0.5 && P[ a * 3 + 2 ] > front - span * 1.3 ) xs.push( Math.abs( P[ a * 3 ] - cx ) ); return; } isHair[ a ] = isHair[ b ] = isHair[ c ] = 1; for ( const [ i, j ] of [ [ a, b ], [ b, c ], [ c, a ] ] ) { links[ i ].push( j ); links[ j ].push( i ); } } ); } );
   xs.sort( ( a, b ) => a - b ); const wide = clamp( xs[ Math.floor( xs.length * 0.985 ) ] ?? span * 0.62, span * 0.55, span * 0.78 ), deep = wide * 1.12, C = V( cx, eyeY + wide * 0.22, front - deep * 0.93 );
   // on the head: close to the skull and not below the cheeks. Everything else hangs free
-  const free = new Uint8Array( N ); let any = 0; for ( let i = 0; i < N; i ++ ) if ( isHair[ i ] ) { const x = ( P[ i * 3 ] - C.x ) / wide, y = ( P[ i * 3 + 1 ] - C.y ) / ( wide * 1.1 ), z = ( P[ i * 3 + 2 ] - C.z ) / deep; if ( Math.hypot( x, y, z ) > 1.38 || P[ i * 3 + 1 ] < eyeY - wide * 0.35 ) { free[ i ] = 1; any ++; } }
+  const free = new Uint8Array( N ); let any = 0; for ( let i = 0; i < N; i ++ ) if ( isHair[ i ] ) { const x = ( P[ i * 3 ] - C.x ) / wide, y = ( P[ i * 3 + 1 ] - C.y ) / ( wide * 1.1 ), z = ( P[ i * 3 + 2 ] - C.z ) / deep; const off = Math.hypot( x, y, z ); if ( off > 1.38 || off > 1.2 && P[ i * 3 + 1 ] < eyeY - wide * 0.35 || P[ i * 3 + 1 ] < eyeY - wide * 1.1 ) { free[ i ] = 1; any ++; } }
   const rim = []; for ( let i = 0; i < N; i ++ ) if ( free[ i ] && links[ i ].some( ( o ) => isHair[ o ] && ! free[ o ] ) ) rim.push( i );
   const { d, from } = spread( N, links, P, rim, free ), at = ( i ) => V( P[ i * 3 ], P[ i * 3 + 1 ], P[ i * 3 + 2 ] );
   // the rim is cut into stretches; each point belongs to the stretch its shortest way starts from

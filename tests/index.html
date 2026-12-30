@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { Avatar } from '../src/avatar.js'; import { estimate } from '../src/auto.js'; import { bakeGlb } from '../src/glb.js'; import { clipPoints, frame } from '../src/frame.js';
 import { Mouth } from '../src/mouth.js'; import { Listener, RATE, parts } from '../src/voice.js';
-  import { moodAt } from '../src/face.js'; import { encodeVideo, pickCodec } from '../src/video.js'; import { makeRig } from './rig.js'; import { compare, structure } from './compare.js';
+  import { moodAt } from '../src/face.js'; import { encodeVideo, pickCodec } from '../src/video.js'; import { makeRig } from './rig.js'; import { addHairBones } from '../src/strands.js'; import { compare, structure } from './compare.js';
 const results = [], check = ( name, ok, note = '' ) => { results.push( { name, ok: !! ok, note } ); const li = document.createElement( 'li' ); li.textContent = `${ ok ? 'OK' : 'NG' }　${ name }　${ note }`; li.className = ok ? '' : 'ng'; document.getElementById( 'list' ).append( li ); };
 try {
   const renderer = new THREE.WebGLRenderer(), rig = makeRig(), a = await Avatar.parse( rig.slice( 0 ), renderer ), set = {};
@@ -49,6 +49,12 @@ try {
     const seam = off( tips( h, 0 ), tips( h, D - 1e-6 ) ); check( '揺れの終わりと始まりがつながる', seam < 0.2, `${ seam.toFixed( 2 ) }°` );
     const r = bakeGlb( h, {}, true ), bad = structure( file, r.bytes ), b = await Avatar.parse( r.bytes.slice().buffer, renderer ); b.setClip( 'Running' ); h.setClip( 'Running' ); const apart = Math.max( ...[ 0.13, 0.4, 0.77 ].map( ( k ) => off( tips( h, D * k ), tips( b, D * k ) ) ) );
     check( '髪の揺れもGLBに保存される', r.swung && apart < 1.5 && ! bad.length, `ずれ 最大 ${ apart.toFixed( 2 ) }°${ bad.join( ', ' ) }` ); h.sway.set.on = false; h.sway.still(); check( '切ると元の形に戻る', off( still, tips( h, D * 0.5 ) ) < 1e-3 ); b.dispose(); h.dispose(); }
+  { // hair without bones gets some; the shape at rest stays
+    const h = await Avatar.parse( makeRig( 'mane' ), renderer ); h.atRest(); check( '骨のない髪は、そのままでは揺れない', ! h.sway.found ); const g = h.parts[ 0 ].sourceGeometry, R = g.attributes.aRest, n = g.index.count / 3, mane = 2 * ( 8 * 24 + 8 * 3 + 24 * 3 ) * 2, k = h.root.scale.x, keep = Uint8Array.from( { length: n }, ( _, t ) => t < n - mane ? 1 : 0 ), y = h.head.getWorldPosition( new THREE.Vector3() ).y;
+    const r = addHairBones( h, { keep: [ keep ], cx: 0, eyeY: y + 0.1 * k, span: 0.13 * k, front: 0.1 * k, gap: 1 } ), b = await Avatar.parse( r.bytes.buffer, renderer ); b.atRest(); const Q = b.parts[ 0 ].sourceGeometry.attributes.aRest; let far = 0; for ( let i = 0; i < R.array.length; i ++ ) far = Math.max( far, Math.abs( R.array[ i ] - Q.array[ i ] ) );
+    check( '骨のない髪に骨を入れられる', r.chains > 0 && b.sway.chains.length === r.chains && b.sway.chains.every( ( c ) => c.hair ), `${ r.chains }本` ); check( '骨を入れても、元の形は変わらない', far < 1e-5 );
+    const W = b.parts[ 0 ].sourceGeometry.attributes.skinWeight; let off = 0; for ( let i = 0; i < W.count; i ++ ) off = Math.max( off, Math.abs( W.getX( i ) + W.getY( i ) + W.getZ( i ) + W.getW( i ) - 1 ) ); check( '骨に従う割合の合計が、どの点でも1になる', off < 1e-4 );
+    let same = ''; try { addHairBones( h, { keep: [ keep ], cx: 0, eyeY: 1, span: 0.1, front: 0.1, gap: 0.01 } ); } catch ( e ) { same = e.message; } check( '髪と肌の色が近いときは、無理に作らず知らせる', same === 'SAME_COLOUR' ); b.dispose(); h.dispose(); }
   { // expressions: words in brackets, and the change from one to the next
     const L = parts( 'やあ！[にっこり]元気？［ウインク］またね【ふつう】' ); check( 'かっこの中の表情を、読み上げる言葉から分ける', JSON.stringify( L ) === JSON.stringify( [ { tag: '', text: 'やあ！' }, { tag: 'にっこり', text: '元気？' }, { tag: 'ウインク', text: 'またね' }, { tag: 'ふつう', text: '' } ] ) );
     const cues = [ { t: 1, mood: 'happy' }, { t: 2, mood: 'open' } ], v = ( t ) => moodAt( cues, 'open', t ).join(); check( '決めた時刻に表情が変わり、元に戻る', v( 0.5 ) === '0,0,0' && v( 1.5 ) === '1,1,1' && v( 2.5 ) === '0,0,0', [ v( 0.5 ), v( 1.5 ), v( 2.5 ) ].join( ' / ' ) );

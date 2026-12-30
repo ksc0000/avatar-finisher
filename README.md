@@ -51,7 +51,7 @@ Meshy のモデルには、髪・ツインテール・コートの裾の骨が�
 
 - やわらかさと、風の強さ・向きを変えられます
 - **髪の揺れも入れたモデルをGLBで保存**で、すべての動きに揺れを書き込みます。Blender などでも、そのまま揺れます
-- 髪の骨が入っていないモデルでは使えません（画面で知らせます）
+- 髪の骨が入っていないモデルでは、**髪に骨を入れる**を押すと、垂れている髪に骨を自動で入れて揺らせるようにします（目の位置が決まっていなければ、先に8か所をクリックします）。形と絵はそのままです。**元の髪に戻す**で取り消せます
 
 ### しゃべらせる
 
@@ -94,6 +94,7 @@ VOICEVOX の声を使った動画を公開するときは、「VOICEVOX:（声�
 - 「足先をひとかたまりにする」の値は、モデル全体で1つしか持てません。動きごとに違うときは、一番大きい値が全部の動きに使われます
 - スカートは、腰と両脚の骨があるモデルだけに着せられます。WebGPUが使えるChromeが必要です。画面はPCの速さによって遅くなりますが、動画は正しい速さで保存します
 - 揺れるのは、頭か腰から伸びる骨だけです。髪は体と脚をよけますが、腕は通り抜けます
+- 「髪に骨を入れる」は、色で髪と顔を見分けます。髪と肌の色が近いキャラや、白・黒・灰色の長い髪が腕に沿っているキャラでは、使えないか、一部しか揺れません。上へ結んだ髪や輪になった髪は動きません。確かめたのは、ちびキャラ2体です
 - スカートは動画と画像だけのものです。保存するGLBには入りません。着せている間は、手が当たらないように腕を少し開きます
 - 口は動画と画像だけのものです。保存するGLBには入りません
 - まばたきと表情も、動画と画像だけのものです。前髪やメガネがまつげに深くかぶっている目は、閉じた線が元の絵より単純になります。人の写真に近い目では試していません
@@ -126,7 +127,7 @@ MIT License © Chrysant Works（[LICENSE](LICENSE)）
 
 ## English
 
-**AI-generated 3D characters often walk with crumpled feet. This tool flattens them, then exports video, transparent PNG or a fixed GLB.** It also makes hair and coat hems swing: many generated models have bones for them that their motions never move (髪や裾を揺らす, prototype; the swing is written into the GLB too). It runs in your browser and your files never leave your PC. The interface is in Japanese.
+**AI-generated 3D characters often walk with crumpled feet. This tool flattens them, then exports video, transparent PNG or a fixed GLB.** It also makes hair and coat hems swing: many generated models have bones for them that their motions never move (髪や裾を揺らす, prototype; the swing is written into the GLB too). For hair without bones it can add them automatically (髪に骨を入れる. It runs in your browser and your files never leave your PC. The interface is in Japanese.
 
 You need Python 3 and Chrome. Run `python serve.py`, then:
 

@@ -32,6 +32,9 @@
     </section>
     <section id="swayBox"><h2>髪や裾を揺らす（試作）</h2>
       <p id="swayNone" hidden>このモデルには髪や裾の骨が入っていないため、揺らせません。</p>
+      <div class="line"><button type="button" id="hairGrow" hidden>髪に骨を入れる</button><button type="button" id="hairBack" hidden>元の髪に戻す</button></div>
+      <small id="hairHint" hidden>このモデルの髪には骨がなく、そのままでは揺れません。骨を自動で入れると、揺らせるようになります。目の位置が決まっていないときは、先に8か所のクリックが必要です。</small>
+      <p id="hairMsg" role="status"></p>
       <div id="swayYes"><label class="check"><input type="checkbox" id="swayOn">動きに合わせて揺らす</label>
       <div id="sway" hidden>
         <div id="swayCut"></div>

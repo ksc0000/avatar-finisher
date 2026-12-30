@@ -82,6 +82,8 @@ export function setupFace( app ) {
     },
     /** words in brackets from the text, turned into changes */
     tagged( tags ) { F.cues = tags.map( ( g ) => ( { t: g.t, mood: named( g.word ) } ) ).filter( ( c ) => c.mood ); show(); },
+    /** what was set for this face, to be put back on another copy of the same character */
+    held: () => ( { marks: F.eyes ? marks : null, blink: F.blink, mood: F.mood, cues: F.cues } ), back( h ) { F.blink = h.blink; F.mood = h.mood; F.cues = h.cues; if ( h.marks ) { marks = h.marks; build(); } else show(); },
     opened() { F.eyes?.dispose(); F.eyes = null; F.editing = false; F.mood = 'open'; F.cues = []; marks = []; before = null; show(); },
   } );
 }
