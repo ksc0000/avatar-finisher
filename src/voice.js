@@ -55,7 +55,7 @@ export async function decode( bytes ) {
   const b = await new OfflineAudioContext( 1, 1, RATE ).decodeAudioData( bytes ), n = Math.min( 2, b.numberOfChannels ), c = new OfflineAudioContext( n, Math.max( 1, Math.ceil( b.duration * RATE ) ), RATE ), s = c.createBufferSource();
   s.buffer = b; s.connect( c.destination ); s.start(); return c.startRendering();
 }
-function fft( re, im ) { // in place, length a power of two
+export function fft( re, im ) { // in place, length a power of two
   const n = re.length; for ( let i = 1, j = 0; i < n; i ++ ) { let b = n >> 1; for ( ; j & b; b >>= 1 ) j ^= b; j ^= b; if ( i < j ) { [ re[ i ], re[ j ] ] = [ re[ j ], re[ i ] ]; [ im[ i ], im[ j ] ] = [ im[ j ], im[ i ] ]; } }
   for ( let s = 2; s <= n; s <<= 1 ) { const h = s >> 1; for ( let k = 0; k < h; k ++ ) { const a = - 2 * Math.PI * k / s, c = Math.cos( a ), d = Math.sin( a ); for ( let i = k; i < n; i += s ) { const j = i + h, x = re[ j ] * c - im[ j ] * d, y = re[ j ] * d + im[ j ] * c; re[ j ] = re[ i ] - x; im[ j ] = im[ i ] - y; re[ i ] += x; im[ i ] += y; } } }
 }

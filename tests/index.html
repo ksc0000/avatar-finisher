@@ -6,7 +6,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { Avatar } from '../src/avatar.js'; import { estimate } from '../src/auto.js'; import { bakeGlb } from '../src/glb.js'; import { clipPoints, frame } from '../src/frame.js';
-import { Mouth } from '../src/mouth.js'; import { Listener, RATE, parts } from '../src/voice.js';
+import { Mouth } from '../src/mouth.js'; import { Listener, RATE, parts } from '../src/voice.js'; import { Ear } from '../src/ear.js';
   import { moodAt } from '../src/face.js'; import { encodeVideo, pickCodec } from '../src/video.js'; import { makeRig } from './rig.js'; import { addHairBones } from '../src/strands.js'; import { compare, structure } from './compare.js';
 const results = [], check = ( name, ok, note = '' ) => { results.push( { name, ok: !! ok, note } ); const li = document.createElement( 'li' ); li.textContent = `${ ok ? 'OK' : 'NG' }　${ name }　${ note }`; li.className = ok ? '' : 'ng'; document.getElementById( 'list' ).append( li ); };
 try {
@@ -39,6 +39,9 @@ try {
   { // sound: loud parts open the mouth, and the saved file plays them at the right time
     const sound = new AudioBuffer( { length: RATE * 2, sampleRate: RATE, numberOfChannels: 1 } ), d = sound.getChannelData( 0 ); for ( let i = 0; i < 9600; i ++ ) d[ RATE + i ] = 0.6 * Math.sin( i / RATE * 2 * Math.PI * 300 );
     const l = new Listener( d ); check( '音の大きいところで口が開き、静かなところで閉じる', l.at( 1.1 )[ 0 ] > 0.3 && l.at( 0.5 )[ 0 ] < 0.05 );
+    const ear = new Ear( RATE ), at = {}; for ( let r = 0; r < 2; r ++ ) for ( let k = 0; k + 480 <= d.length; k += 480 ) { ear.hear( d.slice( k, k + 480 ) ); at[ Math.round( ( k + 480 ) / 480 ) ] = ear.open; } check( 'マイクの音でも、声のあるところで口が開き、静かなところで閉じる', at[ 110 ] > 0.3 && at[ 50 ] < 0.05 );
+    const hiss = new Ear( RATE ); let most = 0; for ( let k = 0; k < 600; k ++ ) { hiss.hear( Float32Array.from( { length: 480 }, () => 0.01 * ( Math.random() * 2 - 1 ) ) ); if ( k > 100 ) most = Math.max( most, hiss.open ); } check( '一定の雑音だけでは口が動かない', most === 0 );
+    const send = ( path, body, headers ) => fetch( path, { method: 'POST', headers, body } ).then( ( r ) => r.status ); check( '配信用の受け渡しは、印のない書き込みと壊れた設定を断る', await send( '../live/now', '[0,0,0,0]', {} ) === 403 && await send( '../live/setup', '{', { 'X-Live': '1' } ) === 400 );
     const canvas = Object.assign( document.createElement( 'canvas' ), { width: 320, height: 320 } ), x = canvas.getContext( '2d' ), codec = await pickCodec( 320, 320, 30 );
     if ( codec ) { const blob = await encodeVideo( { canvas, width: 320, height: 320, fps: 30, frames: 60, codec, sound, signal: {}, onProgress() {}, draw: ( i ) => { x.fillStyle = `hsl(${ i * 6 },80%,50%)`; x.fillRect( 0, 0, 320, 320 ); } } );
       const b = ( await new OfflineAudioContext( 1, 1, RATE ).decodeAudioData( await blob.arrayBuffer() ) ).getChannelData( 0 ), at = b.findIndex( ( y ) => Math.abs( y ) > 0.2 ), ms = ( at / RATE - 1 ) * 1000; check( '保存した動画の音がずれない', Math.abs( ms ) < 8, `${ ms.toFixed( 1 ) }ms` ); } }

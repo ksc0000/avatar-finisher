@@ -8,7 +8,7 @@
 <main id="stage"><canvas id="c" aria-label="キャラクターの表示"></canvas>
   <div id="empty"><p>AIで作った3Dキャラ（GLBファイル）を<br>ここにドロップしてください</p><button type="button" class="main" data-open>ファイルを選ぶ</button><small>ファイルはこのPCの外に送られません</small></div>
   <div id="dots"></div><div id="eyeDots"></div>
-  <div id="msg" role="status"></div>
+  <div id="msg" role="status"></div><p id="viewNote"></p>
 </main>
 <aside id="panel">
   <header><h1>3Dキャラ仕上げ</h1><button type="button" data-open>ファイルを開く</button><input type="file" id="file" accept=".glb,.gltf,.vrm" hidden></header>
@@ -86,6 +86,20 @@
         <div class="line"><button type="button" class="main" id="hear">聞いてみる</button><small id="voiceName"></small></div>
         <small id="credit" hidden></small>
         <details><summary>こまかく調整</summary><div id="talkSliders"></div><label class="check" id="teethLine"><input type="checkbox" id="teeth">上の歯を見せる</label></details>
+      </div>
+    </section>
+    <section id="liveBox"><h2>マイクで動かす（試作）</h2>
+      <small id="liveNone">先に「しゃべらせる」で口の位置を決めると、自分の声に合わせて口が動くようになります。</small>
+      <div id="live" hidden>
+        <div class="line"><button type="button" class="main" id="liveOn">マイクで動かす</button></div>
+        <meter id="micLevel" min="0" max="1" value="0" aria-label="マイクの音の大きさ"></meter>
+        <label>マイク<select id="mic"></select></label>
+        <small id="liveKeys">キーボードの1〜5で表情を変えられます。</small>
+        <details><summary>こまかく調整</summary><div id="liveSliders"></div></details>
+        <p>配信ソフトに重ねる</p>
+        <div class="line"><button type="button" id="viewCopy">アドレスをコピー</button><button type="button" id="viewOpen">画面を開く</button></div>
+        <small>OBSの「ブラウザ」ソースに貼ると、背景が透明なキャラだけが映ります。このページは開いたままにしてください。声は録音も送信もしません。スカートは映りません。</small>
+        <small id="viewers" role="status"></small>
       </div>
     </section>
     <section><h2>背景</h2>

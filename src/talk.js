@@ -12,7 +12,7 @@ const ASK = {
 
 /** app: { avatar(), stage, camera, controls, canvas, say, slider, dirty(), begin(), end( done ), play(), stop(), refresh() } */
 export function setupTalk( app ) {
-  const T = { editing: false, mouth: null, now: null, set: { size: 1, move: 1, arms: 0, teeth: true, speed: 1 }, voice: null, label: '' };
+  const T = { editing: false, mouth: null, now: null, set: { size: 1, move: 1, arms: 0, teeth: true, speed: 1 }, voice: null, label: '', live: null }; // live: the microphone, see live.js
   let kind = 'shut', marks = [], line = null, lower = null, skin = null, before = null, preview = 0, audio = null, source = null, started = 0, mode = 'text', people = null, turn = 0;
   const say = app.say, wait = () => new Promise( ( r ) => setTimeout( r, 30 ) );
 
@@ -100,12 +100,12 @@ export function setupTalk( app ) {
     edit, finish, build, play, stop, show, dots, use, file, engine,
     mark: ( k, points ) => { kind = k; marks = points; line = lower = null; complete(); show(); }, // for tests
     get line() { return line; }, get lower() { return lower; },
-    get on() { return !! T.mouth && !! T.voice && ! T.editing; }, get span() { return T.voice.sound.duration + TAIL; }, get playing() { return !! source; },
+    get on() { return !! T.mouth && !! T.voice && ! T.editing && ! T.live?.on; }, get span() { return T.voice.sound.duration + TAIL; }, get playing() { return !! source; },
     /** seconds into the voice while it is heard, else null */
     clock() { if ( ! source ) return null; const t = audio.currentTime - started - ( audio.outputLatency || 0 ); if ( t < T.span ) return Math.max( 0, t ); stop(); return null; },
     /** mouth and head for the moment T.now; called for every pose */
     apply( avatar ) {
-      if ( ! T.mouth ) return; const t = T.now, k = T.voice?.track; if ( T.editing || t === null || ! k ) { T.mouth.set( preview, 0 ); return; }
+      if ( ! T.mouth ) return; if ( T.live?.on && ! T.editing ) { T.mouth.set( T.live.open, T.live.wide ); avatar.lean( T.live.nod, T.live.tilt ); return; } const t = T.now, k = T.voice?.track; if ( T.editing || t === null || ! k ) { T.mouth.set( preview, 0 ); return; }
       T.mouth.set( ...k.at( t ) ); const b = k.body( t ), on = Math.min( 1, Math.max( 0, Math.min( t / 0.4, ( k.end + 0.5 - t ) / 0.4 ) ) ); avatar.lean( b.nod * T.set.move, ( b.tilt + 1.2 * on * Math.sin( t * 5.2 ) ) * T.set.move );
     },
     held: () => ( { kind, line: T.mouth ? line : null, lower, voice: T.voice, credit: $( 'credit' ).textContent, arms: T.set.arms } ), back( h ) { T.voice = h.voice; $( 'credit' ).textContent = h.credit; T.set.arms = app.avatar().arms = h.arms; if ( h.line ) { kind = h.kind; line = h.line; lower = h.lower; build(); } show(); },

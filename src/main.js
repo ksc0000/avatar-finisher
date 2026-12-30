@@ -14,10 +14,13 @@ import { clipPoints, frame } from './frame.js';
 import { bakeGlb } from './glb.js';
 import { setupTalk } from './talk.js';
 import { setupFace } from './face.js';
+import { setupLive, setupView } from './live.js';
 import { peel } from './peel.js';
 import { addHairBones } from './strands.js';
 import { Skirt, SKIRT, FABRIC, canWear, grams } from './skirt.js';
 
+const VIEW = new URLSearchParams( location.search ).has( 'view' ); // the transparent page for streaming software
+if ( VIEW ) document.documentElement.classList.add( 'view' );
 const $ = ( id ) => document.getElementById( id ), canvas = $( 'c' ), say = ( t = '' ) => { $( 'msg' ).textContent = t; };
 const renderer = new THREE.WebGLRenderer( { canvas, antialias: false, alpha: true, powerPreference: 'high-performance' } );
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -54,6 +57,7 @@ function setSize( w, h, dpr = 1 ) { // same framing for the same shape, whatever
   camera.aspect = w / h; camera.fov = w / h < 1 ? 24 / Math.max( 0.5, w / h ) * 0.9 : 24; camera.updateProjectionMatrix();
 }
 function fit() {
+  if ( VIEW ) return setSize( Math.max( 50, innerWidth ), Math.max( 50, innerHeight ), Math.min( devicePixelRatio, 1.5 ) );
   const [ , sw, sh ] = SHAPES[ state.shape ], b = $( 'stage' ).getBoundingClientRect(), k = Math.min( ( b.width - 24 ) / sw, ( b.height - 24 ) / sh ), w = Math.max( 50, Math.floor( sw * k ) ), h = Math.max( 50, Math.floor( sh * k ) );
   canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; setSize( w, h, Math.min( devicePixelRatio, 1.5 ) );
 }
@@ -70,7 +74,7 @@ function light( frame ) {
   U.uFrame.value = frame % 100000; const f = Math.sin( frame * 127.1 ) * 43758.5; // lamp flicker between held frames
   stage.key.intensity = 3 * ( 1 + ( state.look === 'clay' ? ( f - Math.floor( f ) - 0.5 ) * 0.035 * state.boil : 0 ) );
 }
-function draw( angle, cut = false ) {
+function draw( angle, cut = VIEW ) {
   U.uBoil.value = state.boil; U.uPrint.value = state.print; U.uLump.value = state.lump; U.uVary.value = state.vary;
   stage.turntable.rotation.y = angle; face.apply(); post.mat.uniforms.dof.value = state.dof ? 1 : 0; const plain = state.bg === 'plain', c = new THREE.Color( state.color ).getRGB( {}, THREE.SRGBColorSpace );
   post.mat.uniforms.cut.value = cut || plain ? 1 : 0; post.mat.uniforms.plain.value.set( c.r, c.g, c.b, cut ? 0 : 1 );
@@ -174,15 +178,34 @@ const near = {
   avatar: () => avatar, camera, controls, canvas, say, slider, dirty: () => { dirty = true; }, refresh: () => refresh(),
   rest() { stage.turntable.rotation.y = 0; stage.turntable.updateMatrixWorld( true ); avatar.atRest(); },
   async begin( box = 'talkBox' ) { // a close look at the face, without cloth, in the rest pose
-    await moving; if ( skirt ) { skirt.dispose(); skirt = null; } spin = 0; state.auto = false; const f = avatar.face, y = f.w ? f.y : avatar.height * 0.85, r = f.w || 0.18; $( 'body' ).classList.add( 'marking' ); for ( const s of document.querySelectorAll( '#body section' ) ) s.classList.toggle( 'now', s.id === box );
+    live.stop();    await moving; if ( skirt ) { skirt.dispose(); skirt = null; } spin = 0; state.auto = false; const f = avatar.face, y = f.w ? f.y : avatar.height * 0.85, r = f.w || 0.18; $( 'body' ).classList.add( 'marking' ); for ( const s of document.querySelectorAll( '#body section' ) ) s.classList.toggle( 'now', s.id === box );
     controls.target.set( f.x, y - r * 0.35, f.w ? f.z : 0 ); camera.position.set( f.x, y - r * 0.35, controls.target.z + r * 1.25 / Math.tan( camera.fov * Math.PI / 360 ) / Math.min( 1, camera.aspect ) ); controls.enableZoom = true; controls.update(); dirty = true;
   },
   async end( first ) { $( 'body' ).classList.remove( 'marking' ); resetView(); points = null; held = - 1; dirty = true; if ( first ) { state.crop = 'bust'; setClip( STAND ); } else { if ( ! talk.mouth && ! face.eyes && ! avatar.clip && avatar.clips.length ) avatar.setClip( avatar.clips[ 0 ].name ); clipList(); refresh(); } if ( wear.on ) await dress( false ); },
-  play() { time = 0; state.play = true; refresh(); }, stop() { refresh(); }, tagged: ( tags ) => face.tagged( tags ),
+  play() { live.stop(); time = 0; state.play = true; refresh(); }, stop() { refresh(); }, tagged: ( tags ) => face.tagged( tags ),
 }, talk = setupTalk( near );
 const face = setupFace( {
   ...near, voiced: () => talk.on, clock: () => talk.now, span: () => span(), renderer, look: () => state.look, step: () => 1 / hold(), begin() { talk.stop(); return near.begin( 'eyeBox' ); },
   async end( first ) { const go = after; after = null; await near.end( first ); if ( go === null ) return; state.crop = 'all'; setClip( go ); if ( face.held().marks ) await grow(); },
+} );
+// ---------- moving with the microphone
+let shown = {}; const live = talk.live = VIEW ? setupView( {
+  note: ( t ) => { $( 'viewNote' ).textContent = t; },
+  async load( bytes ) { await open( { name: 'live.glb', arrayBuffer: async () => bytes } ); shown = {}; },
+  apply( s ) { // the settings of the other page; only what changed is worked out again
+    if ( ! avatar ) return; const news = ( k ) => { const v = JSON.stringify( s[ k ] ); if ( shown[ k ] === v ) return false; shown[ k ] = v; return true; };
+    if ( news( 'state' ) ) { Object.assign( state, s.state, { play: true, before: false } ); avatar.setLook( state.look ); face.wear( state.look ); points = null; }
+    if ( news( 'mouth' ) ) { Object.assign( talk.set, s.mouth.set ); talk.opened(); talk.back( { ...s.mouth, voice: null, credit: '' } ); }
+    if ( news( 'eyes' ) ) { face.opened(); face.back( { ...s.eyes, cues: [] } ); } if ( news( 'mood' ) ) Object.assign( face, s.mood );
+    if ( news( 'clip' ) ) { avatar.setClip( s.clip ?? undefined ); points = null; } if ( news( 'feet' ) ) Object.assign( feet(), s.feet ); if ( news( 'sways' ) ) { Object.assign( sways, s.sways ); swing(); }
+    if ( s.camera && news( 'camera' ) ) { camera.position.fromArray( s.camera[ 0 ] ); controls.target.fromArray( s.camera[ 1 ] ); } refresh();
+  },
+} ) : setupLive( {
+  avatar: () => avatar, talk, face, say, slider, dirty: near.dirty, refresh: () => refresh(), idle: () => busy || talk.editing || face.editing,
+  setup() {
+    const { look, hold, crop, auto, size, boil, print, lump, vary } = state, { voice, credit, ...mouth } = talk.held(), { marks, blink, mood } = face.held();
+    return { state: { look, hold, crop, auto, size, boil, print, lump, vary }, mouth: { ...mouth, set: talk.set }, eyes: { marks, blink, mood }, mood: { mood, blink }, clip: avatar.clip?.name ?? null, feet: feet(), sways, camera: auto ? null : [ camera.position.toArray(), controls.target.toArray() ] };
+  },
 } );
 function refresh() { // settings -> character and panel
   if ( avatar ) {
@@ -191,7 +214,7 @@ function refresh() { // settings -> character and panel
     const n = $( 'loops' ).value, D = avatar.loopSeconds; $( 'loopsLine' ).hidden = talk.on; $( 'talkOut' ).hidden = ! talk.on; if ( talk.on ) $( 'talkOut' ).textContent = `声つきの動画になります（約${ talk.span.toFixed( 1 ) }秒）`; $( 'loops' ).replaceChildren( ...[ 1, 2, 3, 4, 6, 8, 12 ].filter( ( k ) => k === 1 || k * D <= 30 ).map( ( k ) => new Option( `${ k }回（約${ ( plan( k ).frames / plan( k ).fps ).toFixed( 1 ) }秒）`, k ) ) );
     $( 'loops' ).value = n || [ 1, 2, 3, 4 ].find( ( k ) => k * D >= 3.9 ) || 4; if ( ! $( 'loops' ).value ) $( 'loops' ).selectedIndex = 0;
   }
-  face.show(); if ( avatar ) { avatar.sway.free = talk.on; const s = avatar.sway, can = !! avatar.head && avatar.face.w > 0; $( 'swayYes' ).hidden = ! s.found; $( 'hairGrow' ).hidden = ! can || !! plainFile || s.chains.some( ( c ) => c.hair ); $( 'hairBack' ).hidden = ! plainFile; $( 'swayNone' ).hidden = s.found || can; $( 'hairHint' ).hidden = $( 'hairGrow' ).hidden; } $( 'swayOn' ).checked = sways.on; $( 'sway' ).hidden = ! sways.on; for ( const k in swayUI ) swayUI[ k ].put( sways[ k ] ); $( 'swayDir' ).value = sways.from; if ( avatar ) $( 'skirtBox' ).hidden = ! ( avatar.wears ??= canWear( avatar ) ); $( 'skirtOn' ).checked = wear.on; $( 'skirt' ).hidden = ! wear.on; for ( const k in wearUI ) wearUI[ k ].put( wear[ k ] ); $( 'skirtColor' ).value = wear.color; $( 'windDir' ).value = wear.dir; $( 'skirtSeg' ).value = wear.seg; $( 'skirtArms' ).checked = wear.arms;
+  face.show(); live.show(); if ( avatar ) { avatar.sway.free = talk.on || live.on; const s = avatar.sway, can = !! avatar.head && avatar.face.w > 0; $( 'swayYes' ).hidden = ! s.found; $( 'hairGrow' ).hidden = ! can || !! plainFile || s.chains.some( ( c ) => c.hair ); $( 'hairBack' ).hidden = ! plainFile; $( 'swayNone' ).hidden = s.found || can; $( 'hairHint' ).hidden = $( 'hairGrow' ).hidden; } $( 'swayOn' ).checked = sways.on; $( 'sway' ).hidden = ! sways.on; for ( const k in swayUI ) swayUI[ k ].put( sways[ k ] ); $( 'swayDir' ).value = sways.from; if ( avatar ) $( 'skirtBox' ).hidden = ! ( avatar.wears ??= canWear( avatar ) ); $( 'skirtOn' ).checked = wear.on; $( 'skirt' ).hidden = ! wear.on; for ( const k in wearUI ) wearUI[ k ].put( wear[ k ] ); $( 'skirtColor' ).value = wear.color; $( 'windDir' ).value = wear.dir; $( 'skirtSeg' ).value = wear.seg; $( 'skirtArms' ).checked = wear.arms;
   press( 'skirtColors', wear.color ); press( 'fabric', Object.keys( FABRIC ).find( ( k ) => Object.entries( FABRIC[ k ][ 1 ] ).every( ( [ p, v ] ) => wear[ p ] === v ) ) );
   press( 'compare', ! avatar || ! feet().on ? '' : state.before ? 'before' : 'after' ); press( 'look', state.look ); press( 'shape', state.shape ); press( 'crop', state.crop ); press( 'bg', state.bg ); press( 'colors', state.color ); $( 'plain' ).hidden = state.bg !== 'plain'; $( 'dofLine' ).hidden = state.bg === 'plain'; $( 'color' ).value = state.color; $( 'fitOn' ).checked = state.auto; sizeUI.put( state.size * 100 ); sizeUI.l.hidden = ! state.auto;
   $( 'claySliders' ).hidden = state.look !== 'clay'; $( 'hold' ).value = hold(); $( 'play' ).textContent = state.play ? '停止' : '再生'; dirty = true;
@@ -241,7 +264,7 @@ const save = ( blob, name ) => { const a = Object.assign( document.createElement
 function plan( loops ) { const h = hold(), fps = h === 60 ? 60 : 24; if ( talk.on ) { const poses = Math.ceil( talk.span * h ); return { fps, poses, each: fps / h, frames: poses * fps / h, seconds: poses / h }; } // as long as the voice
   const seconds = avatar.loopSeconds * loops, poses = Math.max( 1, Math.round( seconds * h ) ); return { fps, poses, each: fps / h, frames: poses * fps / h, seconds }; }
 async function exportVideo( loops, onProgress = () => {}, signal = {} ) {
-  const [ , w, h ] = SHAPES[ state.shape ], p = plan( loops ), codec = await pickCodec( w, h, p.fps ); if ( ! codec ) throw new Error( 'NO_ENCODER' );
+  live.stop();  const [ , w, h ] = SHAPES[ state.shape ], p = plan( loops ), codec = await pickCodec( w, h, p.fps ); if ( ! codec ) throw new Error( 'NO_ENCODER' );
   talk.stop(); busy = true; const speaking = talk.on, at = ( t ) => { talk.now = speaking && t >= 0 ? t : null; face.now = Math.max( 0, t ); };
   try {
     face.period = p.seconds; await moving; setSize( w, h ); if ( stale ) outline(); aim(); let shown = - 1;
@@ -271,7 +294,7 @@ $( 'video' ).onclick = async () => {
 };
 $( 'png' ).onclick = async () => { const b = await exportPng(); if ( b ) { save( b, `${ fileName }.png` ); say( '画像を保存しました。' ); } else say( '画像を作れませんでした。' ); };
 
-function exportGlb() { busy = true; const after = avatar.after; avatar.after = null; try { return bakeGlb( avatar, feetByClip, sways.on ); } finally { avatar.after = after; busy = false; refresh(); } }
+function exportGlb() { live.stop(); busy = true; const after = avatar.after; avatar.after = null; try { return bakeGlb( avatar, feetByClip, sways.on ); } finally { avatar.after = after; busy = false; refresh(); } }
 $( 'glb' ).onclick = async () => {
   if ( ! sways.on && ! avatar.clips.some( ( c ) => feetByClip[ c.name ]?.on ) ) return say( 'まだ足を直していません。先に「自動で合わせる」を押してください。' );
   say( 'モデルを作っています…' ); await new Promise( ( r ) => setTimeout( r, 30 ) );
@@ -284,4 +307,4 @@ $( 'glb' ).onclick = async () => {
 renderer.domElement.addEventListener( 'webglcontextlost', ( e ) => { e.preventDefault(); say( '表示が止まりました。ページを開き直してください。' ); } );
 new ResizeObserver( () => { if ( ! busy ) { fit(); dirty = true; } } ).observe( $( 'stage' ) );
 fit(); resetView(); refresh(); requestAnimationFrame( loop );
-window.__app = { ready: true, renderer, state, wear, talk, face, dress, setClip, open, get skirt() { return skirt; }, get pace() { return pace; }, feet, setFeet, measure: () => measure( avatar ), estimate: () => estimate( avatar ), exportVideo, exportPng, exportGlb, refresh, outline, aim, get points() { return points; }, pose, draw, setSize, camera, controls, get avatar() { return avatar; }, get busy() { return busy; }, set busy( v ) { busy = v; } };
+window.__app = { ready: true, live, renderer, state, wear, talk, face, dress, setClip, open, get skirt() { return skirt; }, get pace() { return pace; }, feet, setFeet, measure: () => measure( avatar ), estimate: () => estimate( avatar ), exportVideo, exportPng, exportGlb, refresh, outline, aim, get points() { return points; }, pose, draw, setSize, camera, controls, get avatar() { return avatar; }, get busy() { return busy; }, set busy( v ) { busy = v; } };
