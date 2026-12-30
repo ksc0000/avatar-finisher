@@ -12,6 +12,7 @@
 - **見た目を変える** … 元のまま、または粘土風。背景は粘土の台か、好きな色の無地
 - **揺れるスカートを着せる（試作）** … 布の動きを計算して、歩き・走り・風に合わせて揺らします。丈、広がり、生地、色を選べます
 - **しゃべらせる（試作）** … 口の位置をクリックすると、口が開くようになります。文字から作った声（VOICEVOX）か音声ファイルに合わせて話し、声つきの動画にできます
+- **マイクで動かす（試作）** … 自分の声に合わせて口が動きます。背景が透明な画面を、OBSなどの配信ソフトに重ねる使い方を想定しています
 - **書き出す** … 動画（MP4）、背景が透明なPNG、足を直したGLB
 
 ![揺れるスカート（紹介動画）](docs/images/skirt.gif)
@@ -79,6 +80,17 @@ VOICEVOX の声を使った動画を公開するときは、「VOICEVOX:（声�
    - 言葉の中に `こんにちは！[にっこり]今日はいい天気だね。` のように書く（ボタンでも入ります）
    - 音声ファイルのときは、変えたいところまで再生して表情を押す
 
+### マイクで動かす
+
+カメラは使いません。声だけで口が動き、黙っている間も、まばたき・体・髪がゆれます。
+
+1. 「しゃべらせる」の**口の位置を決める**で、口の位置を決める（まばたきと表情も使うなら、目の位置も）
+2. **マイクで動かす**を押し、ブラウザの確認でマイクを許可する
+3. 小さな声で動かないときや、雑音で動くときは、「こまかく調整」の**声への反応**を変える
+4. 配信ソフトに重ねるときは、**アドレスをコピー**を押し、OBSの「ブラウザ」ソースに貼る。もとのページは開いたままにする
+
+キーボードの1〜5で、表情を変えられます（ふつう・にっこり・半目・ウインク・閉じる）。声は録音せず、このPCの外にも送りません。配信用の画面に渡すのは、口の開き具合などの数字と、キャラのファイルだけです。
+
 ## 書き出すもの
 
 - **動画**：MP4（1080×1920、1920×1080、1080×1080）。1コマずつ描いて作るので、PCが遅くてもコマ落ちしません。動きの最後と最初がつながります。H.264 が使えないブラウザでは VP9 になります。音が付くのは、しゃべらせたときだけです
@@ -98,6 +110,7 @@ VOICEVOX の声を使った動画を公開するときは、「VOICEVOX:（声�
 - 揺れるのは、頭か腰から伸びる骨だけです。髪は体と脚をよけますが、腕は通り抜けます
 - 「髪に骨を入れる」は、色で髪と顔を見分けます。髪と肌の色が近いキャラや、白・黒・灰色の長い髪が腕に沿っているキャラでは、使えないか、一部しか揺れません。上へ結んだ髪や輪になった髪は動きません。確かめたのは、ちびキャラ2体です
 - スカートは動画と画像だけのものです。保存するGLBには入りません。着せている間は、手が当たらないように腕を少し開きます
+- 「マイクで動かす」の口の形は、声の大きさと響きからの推測です。「い」と「う」のような横の形は大まかです。配信用の画面にスカートは映りません。確認したのは Chrome の画面までで、OBS の中では試していません
 - 口は動画と画像だけのものです。保存するGLBには入りません
 - まばたきと表情も、動画と画像だけのものです。前髪やメガネがまつげに深くかぶっている目は、閉じた線が元の絵より単純になります。人の写真に近い目では試していません
 - 口が牙・ひげ・マスクなどで隠れているキャラは、つながりが不自然に見えることがあります
@@ -138,7 +151,8 @@ You need Python 3 and Chrome. Run `python serve.py`, then:
 3. Pick a look (見た目: original or clay) and a background (背景: clay stage or plain colour)
 4. Optional: make it talk (しゃべらせる, prototype). Click 3 or 4 points on the mouth, then type a line (needs a running VOICEVOX) or pick a sound file
 5. Optional: blinking and expressions for painted anime eyes (まばたきと表情, prototype). Click 4 points on each eye. While talking, put an expression inside the line, for example `こんにちは！[にっこり]`
-6. Export MP4 (動画を書き出す), a transparent PNG (PNGで保存) or a fixed GLB (GLBで保存)
+6. Optional: move it with your voice (マイクで動かす, prototype). After marking the mouth, allow the microphone; keys 1–5 change the expression. 「アドレスをコピー」 copies the address of a transparent page meant for an OBS browser source (checked in Chrome only, not inside OBS). Sound is never recorded or sent
+7. Export MP4 (動画を書き出す), a transparent PNG (PNGで保存) or a fixed GLB (GLBで保存)
 
 Limits: tested only with GLB files made with Meshy, facing +Z, in Chrome on Windows. Exported GLBs were checked in Blender 5.3; Unity, Edge, Firefox and Safari are untested. The clay look, background and camera are not stored in the GLB. Walking soles sit about 1 cm below the floor in the GLB unless you set 高さの微調整 (height) to 0 first. Running feet end up less flat than walking feet. The talking mouth is for video and PNG only; it is not stored in the GLB, and neither are blinking and expressions. Eyes whose lashes are mostly covered by hair or glasses close with a simpler line.
 

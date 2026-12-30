@@ -59,6 +59,11 @@ export function fft( re, im ) { // in place, length a power of two
   const n = re.length; for ( let i = 1, j = 0; i < n; i ++ ) { let b = n >> 1; for ( ; j & b; b >>= 1 ) j ^= b; j ^= b; if ( i < j ) { [ re[ i ], re[ j ] ] = [ re[ j ], re[ i ] ]; [ im[ i ], im[ j ] ] = [ im[ j ], im[ i ] ]; } }
   for ( let s = 2; s <= n; s <<= 1 ) { const h = s >> 1; for ( let k = 0; k < h; k ++ ) { const a = - 2 * Math.PI * k / s, c = Math.cos( a ), d = Math.sin( a ); for ( let i = k; i < n; i += s ) { const j = i + h, x = re[ j ] * c - im[ j ] * d, y = re[ j ] * d + im[ j ] * c; re[ j ] = re[ i ] - x; im[ j ] = im[ i ] - y; re[ i ] += x; im[ i ] += y; } } }
 }
+/** two signs of a vowel in a spectrum. jaw: a, o against i, u; stretch: i, e against o, u, by where the middle of the sound between 0.8 and 3.6 kHz lies */
+export function signs( re, im, rate ) {
+  const N = re.length, at = ( f ) => Math.round( f * N / rate ), p = ( k ) => re[ k ] ** 2 + im[ k ] ** 2, band = ( a, b ) => { let s = 1e-9; for ( let k = at( a ); k < b * N / rate; k ++ ) s += p( k ); return Math.log10( s ); };
+  let s = 0, w = 1e-9; for ( let k = at( 800 ); k < at( 3600 ); k ++ ) { const a = Math.sqrt( p( k ) ); s += a * k; w += a; } return [ band( 550, 1100 ) - band( 200, 450 ), s / w * rate / N / 1000 ];
+}
 export class Listener extends Track {
   /** x: samples of one channel at 48 kHz */
   constructor( x ) {
@@ -67,11 +72,10 @@ export class Listener extends Track {
       let e = 0; for ( let i = - 480; i < 480; i ++ ) { const v = x[ f * HOP + i ] || 0; e += v * v; } loud[ f ] = 10 * Math.log10( e / 960 + 1e-10 );
       if ( loud[ f ] < - 55 ) { tone.push( null ); continue; }
       for ( let i = 0; i < N; i ++ ) { re[ i ] = ( x[ f * HOP + i - N / 2 ] || 0 ) * win[ i ]; im[ i ] = 0; } fft( re, im );
-      const band = ( a, b ) => { let s = 1e-9; for ( let k = Math.round( a * N / RATE ); k < b * N / RATE; k ++ ) s += re[ k ] ** 2 + im[ k ] ** 2; return Math.log10( s ); };
-      tone.push( [ band( 550, 1100 ) - band( 200, 450 ), band( 1900, 3400 ) - band( 700, 1500 ) ] ); // jaw: a, o against i, u; stretch: i, e against o, u
+      tone.push( signs( re, im, RATE ) );
     }
     const sorted = [ ...loud ].sort( ( a, b ) => a - b ), top = sorted[ Math.floor( n * 0.95 ) ], heard = tone.filter( ( t, i ) => t && loud[ i ] > top - 18 ), middle = ( c ) => heard.map( ( t ) => t[ c ] ).sort( ( a, b ) => a - b )[ heard.length >> 1 ] ?? 0, m = [ middle( 0 ), middle( 1 ) ];
-    const O = new Float32Array( n ), W = new Float32Array( n ); if ( top > - 55 ) for ( let f = 0; f < n; f ++ ) { const t = tone[ f ]; if ( ! t ) continue; const l = Math.min( 1, Math.max( 0, ( loud[ f ] - top + 22 ) / 20 ) ); O[ f ] = l * Math.min( 1, Math.max( 0.25, 0.6 + 0.45 * ( t[ 0 ] - m[ 0 ] ) ) ); W[ f ] = l * Math.min( 0.9, Math.max( - 0.9, 0.7 * ( t[ 1 ] - m[ 1 ] ) ) ); }
+    const O = new Float32Array( n ), W = new Float32Array( n ); if ( top > - 55 ) for ( let f = 0; f < n; f ++ ) { const t = tone[ f ]; if ( ! t ) continue; const l = Math.min( 1, Math.max( 0, ( loud[ f ] - top + 22 ) / 20 ) ); O[ f ] = l * Math.min( 1, Math.max( 0.25, 0.6 + 0.45 * ( t[ 0 ] - m[ 0 ] ) ) ); W[ f ] = l * Math.min( 0.9, Math.max( - 0.9, 2.4 * ( t[ 1 ] - m[ 1 ] ) ) ); }
     const soft = ( a, r ) => a.map( ( _, i ) => { let s = 0, w = 0; for ( let k = - r; k <= r; k ++ ) { const g = r + 1 - Math.abs( k ); s += g * ( a[ i + k ] || 0 ); w += g; } return s / w; } ); this.O = soft( O, 2 ); this.W = soft( W, 5 );
     this.beats = []; let quiet = 1, last = - 9; for ( let f = 0; f < n; f ++ ) { const on = loud[ f ] > top - 14; if ( on && ( quiet > 12 || f * 0.01 - last > 1.1 ) && f * 0.01 - last > 0.55 ) { last = f * 0.01; this.beats.push( last + 0.05 ); } quiet = on ? 0 : quiet + 1; }
     this.end = n * 0.01;
