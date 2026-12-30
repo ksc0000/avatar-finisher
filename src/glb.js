@@ -65,7 +65,7 @@ export function bakeGlb( avatar, settings ) {
     }
     if ( solid ) for ( const { mesh, sourceGeometry: g } of avatar.parts ) {
       const at = avatar.source.associations.get( mesh ); if ( ! mesh.isSkinnedMesh || at?.meshes === undefined ) continue;
-      const prim = json.meshes[ at.meshes ].primitives[ at.primitives ?? 0 ], { skinIndex: I, skinWeight: W } = g.attributes, count = I.count, J = new ( I.array instanceof Uint8Array ? Uint8Array : Uint16Array )( count * 4 ), w = new Float32Array( count * 4 );
+      const prim = json.meshes[ at.meshes ].primitives[ at.primitives ?? 0 ], { skinIndex: I, skinWeight: W } = g.attributes, count = json.accessors[ prim.attributes.POSITION ].count, J = new ( I.array instanceof Uint8Array ? Uint8Array : Uint16Array )( count * 4 ), w = new Float32Array( count * 4 );
       for ( let i = 0; i < count; i ++ ) for ( let c = 0; c < 4; c ++ ) { const x = W.getComponent( i, c ); w[ i * 4 + c ] = x; J[ i * 4 + c ] = x > 0 ? I.getComponent( i, c ) : 0; }
       prim.attributes.JOINTS_0 = add( J, 'VEC4', count, { target: 34962 } ); prim.attributes.WEIGHTS_0 = add( w, 'VEC4', count, { target: 34962 } ); delete prim.attributes.JOINTS_1; delete prim.attributes.WEIGHTS_1;
       const packed = prim.extensions?.KHR_draco_mesh_compression?.attributes; if ( packed ) for ( const k of [ 'JOINTS_0', 'WEIGHTS_0', 'JOINTS_1', 'WEIGHTS_1' ] ) delete packed[ k ];

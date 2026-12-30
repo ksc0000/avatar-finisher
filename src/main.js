@@ -12,6 +12,7 @@ import { clayUniforms as U } from './clay.js';
 import { encodeVideo, pickCodec } from './video.js';
 import { clipPoints, frame } from './frame.js';
 import { bakeGlb } from './glb.js';
+import { setupTalk } from './talk.js';
 import { Skirt, SKIRT, FABRIC, canWear, grams } from './skirt.js';
 
 const $ = ( id ) => document.getElementById( id ), canvas = $( 'c' ), say = ( t = '' ) => { $( 'msg' ).textContent = t; };
@@ -39,7 +40,7 @@ const FEET = [
   [ 'solid', '足先をひとかたまりにする', 0, 30, 0.5, ( v ) => v ? `下から${ v }cm` : 'なし', '丸い足・短い足がぐにゃっと曲がるとき' ],
   [ 'lift', '高さの微調整', - 5, 5, 0.1, ( v ) => ( v > 0 ? '+' : '' ) + v + 'cm', '足が浮く・めりこむとき' ],
 ];
-const state = { look: 'original', hold: { original: 60, clay: 12 }, shape: 'tall', spin: false, dof: true, bg: 'stage', color: '#ffffff', shadow: true, auto: true, size: 1, play: true, before: false, ...Object.fromEntries( CLAY.map( ( [ k, , v ] ) => [ k, v ] ) ) };
+const state = { look: 'original', hold: { original: 60, clay: 12 }, shape: 'tall', spin: false, dof: true, bg: 'stage', crop: 'all', color: '#ffffff', shadow: true, auto: true, size: 1, play: true, before: false, ...Object.fromEntries( CLAY.map( ( [ k, , v ] ) => [ k, v ] ) ) };
 const wear = { ...SKIRT }; let skirt = null, moving = null, calm = 0, pace = 0; // moving: the cloth step under way; calm: steps since anything changed
 let avatar = null, feetByClip = {}, time = 0, spin = 0, held = - 1, dirty = true, busy = false, fileName = '', points = null, stale = 0; // points: outline of the character over the clip; stale: when to work it out again
 const hold = () => state.hold[ state.look ], feet = () => feetByClip[ avatar?.clip?.name ?? '' ] ??= { ...FEET_OFF };
@@ -54,9 +55,14 @@ function fit() {
   canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; setSize( w, h, Math.min( devicePixelRatio, 1.5 ) );
 }
 function resetView() { state.auto = true; state.size = 1; camera.position.set( 0, 1.35, 6.1 ); controls.target.set( 0, 0.93, 0 ); controls.update(); aim(); }
-function outline() { points = clipPoints( avatar ); if ( skirt ) points.push( ...skirt.reach() ); stale = 0; dirty = true; }
+// lowest height in the picture: the whole body, from the waist up, or the head
+function lowest() { const f = avatar.face, hip = avatar.restHips?.y ?? avatar.height * 0.5; if ( state.crop === 'all' ) return undefined; if ( ! f.w ) return avatar.height * ( state.crop === 'bust' ? 0.55 : 0.78 ); return state.crop === 'bust' ? hip + ( f.y - hip ) * 0.35 : f.y - f.w * 0.75; }
+function outline() { points = clipPoints( avatar, lowest() ); if ( skirt && state.crop === 'all' ) points.push( ...skirt.reach() ); stale = 0; dirty = true; }
 function aim() { controls.enableZoom = ! state.auto; if ( ! avatar || ! state.auto ) return; if ( ! points ) outline(); frame( camera, controls.target, points, state.size, state.spin ); }
-function pose( frame, t ) { light( frame ); avatar?.pose( t ); }
+function pose( frame, t ) { light( frame ); if ( talk.editing ) { avatar.atRest(); talk.apply( avatar ); } else avatar?.pose( t ); }
+const span = () => talk.on ? talk.span : avatar.loopSeconds, slide = () => { $( 'time' ).value = time % span() / span() * 1000; };
+// the mouth follows the voice while it is heard, and the slider while the picture stands still
+const listenAt = ( t ) => { talk.now = talk.on && ( talk.playing || ! state.play ) ? t % talk.span : null; };
 function light( frame ) {
   U.uFrame.value = frame % 100000; const f = Math.sin( frame * 127.1 ) * 43758.5; // lamp flicker between held frames
   stage.key.intensity = 3 * ( 1 + ( state.look === 'clay' ? ( f - Math.floor( f ) - 0.5 ) * 0.035 * state.boil : 0 ) );
@@ -72,16 +78,17 @@ let last = 0;
 function loop( now ) {
   requestAnimationFrame( loop ); const dt = Math.min( 0.1, ( now - last ) / 1000 ); last = now; if ( busy || ! avatar ) return;
   if ( skirt ) return clothLoop( dt, now );
-  if ( state.play ) { time += dt; $( 'time' ).value = time % avatar.loopSeconds / avatar.loopSeconds * 1000; } if ( state.spin ) spin += dt * 0.42;
+  if ( talk.editing ) { controls.update(); if ( dirty ) { dirty = false; held = - 1; pose( 0, 0 ); } draw( 0 ); talk.dots(); return; }
+  if ( state.play ) { time = talk.clock() ?? time + dt; slide(); } if ( state.spin ) spin += dt * 0.42;
   if ( stale && now > stale && state.auto ) outline(); controls.update(); aim(); const f = Math.floor( time * hold() + 1e-6 );
-  if ( f !== held || dirty ) { held = f; dirty = false; pose( f, f / hold() ); }
+  if ( f !== held || dirty ) { held = f; dirty = false; listenAt( f / hold() ); pose( f, f / hold() ); }
   draw( spin );
 }
 // with a skirt the picture waits for the cloth: slower than real time on a busy PC, but never skipping
 function clothLoop( dt, now ) {
-  if ( moving ) return; const slow = Math.min( dt, 1 / 30 ), h = hold(); if ( state.play ) { time += slow; calm = 0; $( 'time' ).value = time % avatar.loopSeconds / avatar.loopSeconds * 1000; } if ( state.spin ) spin += slow * 0.42;
+  if ( moving ) return; const slow = Math.min( dt, 1 / 30 ), h = hold(); if ( state.play ) { time = talk.clock() ?? time + slow; calm = 0; slide(); } if ( state.spin ) spin += slow * 0.42;
   if ( stale && now > stale && state.auto ) outline(); controls.update(); aim(); if ( dirty ) { dirty = false; calm = 0; held = - 1; } if ( wear.wind ) calm = 0;
-  const f = Math.floor( time * h + 1e-6 ), go = state.play ? f !== held : calm < 120; if ( ! go ) return draw( spin ); held = f; calm ++; light( f );
+  const f = Math.floor( time * h + 1e-6 ), go = state.play ? f !== held : calm < 120; if ( ! go ) return draw( spin ); held = f; calm ++; light( f ); listenAt( f / h );
   if ( state.play && dt < 1 ) { pace = pace ? pace * 0.95 + slow / dt * 0.05 : slow / dt; $( 'skirtRate' ).textContent = pace > 0.9 ? '' : `布の計算待ちで、画面は実際の${ Math.round( pace * 100 ) }%の速さです。書き出す動画は正しい速さになります。`; }
   moving = skirt.step( f / h, state.play ? 1 / h : 1 / 60 ).then( () => { if ( ! skirt?.surf ) return; skirt.show(); if ( ! busy ) draw( spin ); if ( skirt.torn ) { skirt.torn = false; say( '布が乱れたので、整え直しました。' ); setTimeout( say, 3000 ); } } ).catch( clothFailed ).finally( () => { moving = null; } );
 }
@@ -111,14 +118,16 @@ async function open( file ) {
   say( '読み込み中…' ); busy = true; await new Promise( ( r ) => setTimeout( r, 30 ) );
   try {
     const next = await Avatar.parse( await file.arrayBuffer(), renderer );
-    await moving; skirt?.dispose(); skirt = null; wear.on = false; avatar?.dispose(); avatar = next; stage.turntable.add( avatar.root ); fileName = file.name.replace( /\.\w+$/, '' ); feetByClip = {}; time = spin = 0; state.before = false; avatar.setLook( state.look ); points = null; resetView();
+    await moving; skirt?.dispose(); skirt = null; wear.on = false; talk.opened(); avatar?.dispose(); avatar = next; avatar.speech = talk.apply; stage.turntable.add( avatar.root ); fileName = file.name.replace( /\.\w+$/, '' ); feetByClip = {}; time = spin = 0; state.before = false; state.crop = 'all'; avatar.setLook( state.look ); points = null; talk.opened(); resetView();
     $( 'empty' ).hidden = true; $( 'body' ).disabled = false; $( 'name' ).textContent = file.name; say();
     const notes = ! avatar.bones.length ? [ 'bones' ] : [ ...( avatar.clips.length ? [] : [ 'clips' ] ), ...( avatar.feet.found ? [] : [ 'feet' ] ) ];
     $( 'notes' ).replaceChildren( ...notes.map( ( n ) => Object.assign( document.createElement( 'p' ), { textContent: NOTE[ n ] } ) ) );
-    $( 'clip' ).replaceChildren( ...( avatar.clips.length ? avatar.clips.map( ( c ) => new Option( clipName( c.name ), c.name ) ) : [ new Option( '待機', '' ) ] ) );
-    refresh();
+    clipList(); refresh();
   } catch ( e ) { console.warn( e ); say( why( e ) ); } finally { busy = false; dirty = true; }
 }
+const STAND = '\u0000stand'; // a value no clip can have: no clip at all, just standing and breathing
+function clipList() { $( 'clip' ).replaceChildren( ...avatar.clips.map( ( c ) => new Option( clipName( c.name ), c.name ) ), ...( ! avatar.clips.length ? [ new Option( '待機', STAND ) ] : talk.mouth ? [ new Option( '立って話す', STAND ) ] : [] ) ); $( 'clip' ).value = avatar.clip?.name ?? STAND; }
+function setClip( v ) { avatar.setClip( v === STAND ? undefined : v ); time = 0; state.before = false; $( 'loops' ).value = ''; points = null; clipList(); refresh(); }
 const CLIP = { walking: '歩く', running: '走る', idle: '待機', dance: 'ダンス' }, clipName = ( n ) => CLIP[ n.toLowerCase() ] ? `${ CLIP[ n.toLowerCase() ] }（${ n }）` : n;
 
 // ---------- panel
@@ -139,18 +148,29 @@ const wearUI = {}; for ( const [ list, box ] of [ [ CUT, 'skirtMain' ], [ FINE, 
 const sizeUI = slider( 'size', 'キャラの大きさ', 40, 200, 1, ( v ) => Math.round( v ) + '%', '100%なら、動きの間ずっと画面からはみ出しません', ( v ) => { state.size = v / 100; } ); $( 'sizeBox' ).append( sizeUI.l );
 const button = ( v, t ) => { const b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: t } ); b.dataset.v = v; return b; };
 $( 'fabric' ).append( ...Object.entries( FABRIC ).map( ( [ k, [ t ] ] ) => button( k, t ) ) ); $( 'skirtColors' ).append( ...CLOTHS.map( ( [ t, c ] ) => { const b = button( c, '' ); b.title = t; b.setAttribute( 'aria-label', t ); b.style.background = c; return b; } ) );
-$( 'look' ).append( ...Object.entries( LOOKS ).map( ( [ k, l ] ) => button( k, l.label ) ) ); $( 'colors' ).append( ...PLAIN.map( ( [ t, c ] ) => { const b = button( c, '' ); b.title = t; b.setAttribute( 'aria-label', t ); b.style.background = c; return b; } ) ); $( 'bg' ).append( button( 'stage', '粘土の台' ), button( 'plain', '無地' ) ); $( 'shape' ).append( ...Object.entries( SHAPES ).map( ( [ k, s ] ) => button( k, `${ s[ 0 ] } ${ s[ 1 ] }×${ s[ 2 ] }` ) ) );
+$( 'look' ).append( ...Object.entries( LOOKS ).map( ( [ k, l ] ) => button( k, l.label ) ) ); $( 'colors' ).append( ...PLAIN.map( ( [ t, c ] ) => { const b = button( c, '' ); b.title = t; b.setAttribute( 'aria-label', t ); b.style.background = c; return b; } ) ); $( 'bg' ).append( button( 'stage', '粘土の台' ), button( 'plain', '無地' ) ); $( 'crop' ).append( button( 'all', '全身' ), button( 'bust', '上半身' ), button( 'face', '顔' ) ); $( 'shape' ).append( ...Object.entries( SHAPES ).map( ( [ k, s ] ) => button( k, `${ s[ 0 ] } ${ s[ 1 ] }×${ s[ 2 ] }` ) ) );
 
+// ---------- talking
+const talk = setupTalk( {
+  avatar: () => avatar, camera, controls, canvas, say, slider, dirty: () => { dirty = true; }, refresh: () => refresh(),
+  rest() { stage.turntable.rotation.y = 0; stage.turntable.updateMatrixWorld( true ); avatar.atRest(); },
+  async begin() { // a close look at the face, without cloth, in the rest pose
+    await moving; if ( skirt ) { skirt.dispose(); skirt = null; } spin = 0; state.auto = false; const f = avatar.face, y = f.w ? f.y : avatar.height * 0.85, r = f.w || 0.18; $( 'body' ).classList.add( 'marking' );
+    controls.target.set( f.x, y - r * 0.35, f.w ? f.z : 0 ); camera.position.set( f.x, y - r * 0.35, controls.target.z + r * 1.25 / Math.tan( camera.fov * Math.PI / 360 ) / Math.min( 1, camera.aspect ) ); controls.enableZoom = true; controls.update(); dirty = true;
+  },
+  async end( first ) { $( 'body' ).classList.remove( 'marking' ); resetView(); points = null; held = - 1; dirty = true; if ( first ) { state.crop = 'bust'; setClip( STAND ); } else { if ( ! talk.mouth && ! avatar.clip && avatar.clips.length ) avatar.setClip( avatar.clips[ 0 ].name ); clipList(); refresh(); } if ( wear.on ) await dress( false ); },
+  play() { time = 0; state.play = true; refresh(); }, stop() { refresh(); },
+} );
 function refresh() { // settings -> character and panel
   if ( avatar ) {
     const s = feet(), can = avatar.feet.found && !! avatar.clip; avatar.setFeet( { ...s, on: s.on && ! state.before } ); stale = performance.now() + 250;
     $( 'feet' ).hidden = ! can; $( 'glbBox' ).hidden = ! can; $( 'autoAll' ).hidden = avatar.clips.length < 2; $( 'feetOn' ).checked = s.on; for ( const [ k ] of FEET ) feetUI[ k ].put( s[ k ] ); feetUI.plant.checked = s.plant; for ( const b of $( 'compare' ).children ) b.disabled = ! s.on; // always there, so nothing below jumps
-    const n = $( 'loops' ).value, D = avatar.loopSeconds; $( 'loops' ).replaceChildren( ...[ 1, 2, 3, 4, 6, 8, 12 ].filter( ( k ) => k === 1 || k * D <= 30 ).map( ( k ) => new Option( `${ k }回（約${ ( plan( k ).frames / plan( k ).fps ).toFixed( 1 ) }秒）`, k ) ) );
+    const n = $( 'loops' ).value, D = avatar.loopSeconds; $( 'loopsLine' ).hidden = talk.on; $( 'talkOut' ).hidden = ! talk.on; if ( talk.on ) $( 'talkOut' ).textContent = `声つきの動画になります（約${ talk.span.toFixed( 1 ) }秒）`; $( 'loops' ).replaceChildren( ...[ 1, 2, 3, 4, 6, 8, 12 ].filter( ( k ) => k === 1 || k * D <= 30 ).map( ( k ) => new Option( `${ k }回（約${ ( plan( k ).frames / plan( k ).fps ).toFixed( 1 ) }秒）`, k ) ) );
     $( 'loops' ).value = n || [ 1, 2, 3, 4 ].find( ( k ) => k * D >= 3.9 ) || 4; if ( ! $( 'loops' ).value ) $( 'loops' ).selectedIndex = 0;
   }
   if ( avatar ) $( 'skirtBox' ).hidden = ! ( avatar.wears ??= canWear( avatar ) ); $( 'skirtOn' ).checked = wear.on; $( 'skirt' ).hidden = ! wear.on; for ( const k in wearUI ) wearUI[ k ].put( wear[ k ] ); $( 'skirtColor' ).value = wear.color; $( 'windDir' ).value = wear.dir; $( 'skirtSeg' ).value = wear.seg; $( 'skirtArms' ).checked = wear.arms;
   press( 'skirtColors', wear.color ); press( 'fabric', Object.keys( FABRIC ).find( ( k ) => Object.entries( FABRIC[ k ][ 1 ] ).every( ( [ p, v ] ) => wear[ p ] === v ) ) );
-  press( 'compare', ! avatar || ! feet().on ? '' : state.before ? 'before' : 'after' ); press( 'look', state.look ); press( 'shape', state.shape ); press( 'bg', state.bg ); press( 'colors', state.color ); $( 'plain' ).hidden = state.bg !== 'plain'; $( 'dofLine' ).hidden = state.bg === 'plain'; $( 'color' ).value = state.color; $( 'fitOn' ).checked = state.auto; sizeUI.put( state.size * 100 ); sizeUI.l.hidden = ! state.auto;
+  press( 'compare', ! avatar || ! feet().on ? '' : state.before ? 'before' : 'after' ); press( 'look', state.look ); press( 'shape', state.shape ); press( 'crop', state.crop ); press( 'bg', state.bg ); press( 'colors', state.color ); $( 'plain' ).hidden = state.bg !== 'plain'; $( 'dofLine' ).hidden = state.bg === 'plain'; $( 'color' ).value = state.color; $( 'fitOn' ).checked = state.auto; sizeUI.put( state.size * 100 ); sizeUI.l.hidden = ! state.auto;
   $( 'claySliders' ).hidden = state.look !== 'clay'; $( 'hold' ).value = hold(); $( 'play' ).textContent = state.play ? '停止' : '再生'; dirty = true;
 }
 document.querySelectorAll( '[data-open]' ).forEach( ( b ) => { b.onclick = () => $( 'file' ).click(); } );
@@ -158,9 +178,9 @@ $( 'file' ).onchange = ( e ) => { open( e.target.files[ 0 ] ); e.target.value = 
 addEventListener( 'dragover', ( e ) => { e.preventDefault(); document.body.classList.add( 'drag' ); } );
 addEventListener( 'dragleave', ( e ) => { if ( ! e.relatedTarget ) document.body.classList.remove( 'drag' ); } );
 addEventListener( 'drop', ( e ) => { e.preventDefault(); document.body.classList.remove( 'drag' ); open( e.dataTransfer.files[ 0 ] ); } );
-$( 'clip' ).onchange = ( e ) => { avatar.setClip( e.target.value ); time = 0; state.before = false; $( 'loops' ).value = ''; refresh(); };
-$( 'play' ).onclick = () => { state.play = ! state.play; refresh(); };
-$( 'time' ).oninput = ( e ) => { state.play = false; time = Math.min( e.target.value / 1000, 0.9999 ) * avatar.loopSeconds; refresh(); };
+$( 'clip' ).onchange = ( e ) => setClip( e.target.value );
+$( 'play' ).onclick = () => { state.play = ! state.play; if ( ! state.play ) talk.stop(); refresh(); };
+$( 'time' ).oninput = ( e ) => { state.play = false; talk.stop(); time = Math.min( e.target.value / 1000, 0.9999 ) * span(); refresh(); };
 $( 'feetOn' ).onchange = ( e ) => setFeet( { on: e.target.checked } );
 $( 'feetReset' ).onclick = () => { feetByClip[ avatar.clip.name ] = { ...FEET_OFF }; state.before = false; refresh(); say(); };
 $( 'auto' ).onclick = async () => { say( '足の動きを調べています…' ); await new Promise( ( r ) => setTimeout( r, 30 ) ); const r = estimate( avatar ); setFeet( r.settings ); say( r.message ); setTimeout( () => { if ( $( 'msg' ).textContent === r.message ) say(); }, 6000 ); };
@@ -183,6 +203,7 @@ $( 'view' ).onclick = () => { spin = 0; resetView(); refresh(); };
 $( 'bg' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.bg = e.target.dataset.v; refresh(); } };
 $( 'colors' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.color = e.target.dataset.v; refresh(); } };
 $( 'color' ).oninput = ( e ) => { state.color = e.target.value; press( 'colors', state.color ); }; $( 'shadow' ).onchange = ( e ) => { state.shadow = e.target.checked; };
+$( 'crop' ).onclick = ( e ) => { if ( e.target.dataset.v ) { state.crop = e.target.dataset.v; state.auto = true; points = null; refresh(); aim(); } };
 $( 'fitOn' ).onchange = ( e ) => { state.auto = e.target.checked; aim(); refresh(); };
 // with automatic framing the wheel changes the size; moving the picture sideways takes over by hand
 canvas.addEventListener( 'wheel', ( e ) => { if ( ! state.auto || ! avatar ) return; e.preventDefault(); state.size = Math.min( 2, Math.max( 0.4, state.size * Math.exp( - e.deltaY * 0.0008 ) ) ); sizeUI.put( state.size * 100 ); }, { passive: false } );
@@ -191,17 +212,18 @@ let panning = false; canvas.addEventListener( 'pointerdown', ( e ) => { panning 
 // ---------- export
 const save = ( blob, name ) => { const a = Object.assign( document.createElement( 'a' ), { href: URL.createObjectURL( blob ), download: name } ); a.click(); setTimeout( () => URL.revokeObjectURL( a.href ), 60000 ); };
 // whole loops in whole held frames: the clip is stretched by less than half a held frame so that the end meets the start
-function plan( loops ) { const h = hold(), fps = h === 60 ? 60 : 24, seconds = avatar.loopSeconds * loops, poses = Math.max( 1, Math.round( seconds * h ) ); return { fps, poses, each: fps / h, frames: poses * fps / h, seconds }; }
+function plan( loops ) { const h = hold(), fps = h === 60 ? 60 : 24; if ( talk.on ) { const poses = Math.ceil( talk.span * h ); return { fps, poses, each: fps / h, frames: poses * fps / h, seconds: poses / h }; } // as long as the voice
+  const seconds = avatar.loopSeconds * loops, poses = Math.max( 1, Math.round( seconds * h ) ); return { fps, poses, each: fps / h, frames: poses * fps / h, seconds }; }
 async function exportVideo( loops, onProgress = () => {}, signal = {} ) {
   const [ , w, h ] = SHAPES[ state.shape ], p = plan( loops ), codec = await pickCodec( w, h, p.fps ); if ( ! codec ) throw new Error( 'NO_ENCODER' );
-  busy = true;
+  talk.stop(); busy = true; const speaking = talk.on, at = ( t ) => { talk.now = speaking && t >= 0 ? t : null; };
   try {
     await moving; setSize( w, h ); if ( stale ) outline(); aim(); let shown = - 1;
     // the cloth first runs through the end of the loop; its shapes there are blended into the last frames, so end and start meet
-    const each = p.seconds / p.poses, tail = Math.min( Math.round( 0.5 / each ), Math.floor( p.poses / 3 ) ), lead = [];
-    if ( skirt ) { skirt.period = p.seconds; for ( let k = - Math.max( tail, Math.ceil( 2 / each ) ); k < 0; k ++ ) { if ( signal.stop ) return null; await skirt.step( k * each, each ); if ( k >= - tail ) lead.push( skirt.positions.slice() ); } }
-    return await encodeVideo( { canvas, width: w, height: h, fps: p.fps, frames: p.frames, codec, signal, onProgress, async draw( i ) {
-      const k = Math.floor( i / p.each ); if ( k !== shown ) { shown = k; if ( ! skirt ) pose( k, k / p.poses * p.seconds ); else {
+    const each = p.seconds / p.poses, tail = speaking ? 0 : Math.min( Math.round( 0.5 / each ), Math.floor( p.poses / 3 ) ), lead = [];
+    if ( skirt ) { skirt.period = p.seconds; for ( let k = - Math.max( tail, Math.ceil( 2 / each ) ); k < 0; k ++ ) { if ( signal.stop ) return null; at( - 1 ); await skirt.step( k * each, each ); if ( k >= - tail ) lead.push( skirt.positions.slice() ); } }
+    return await encodeVideo( { canvas, width: w, height: h, fps: p.fps, frames: p.frames, codec, signal, onProgress, sound: speaking ? talk.voice.sound : null, async draw( i ) {
+      const k = Math.floor( i / p.each ); if ( k !== shown ) { shown = k; at( k / p.poses * p.seconds ); if ( ! skirt ) pose( k, k / p.poses * p.seconds ); else {
         light( k ); await skirt.step( k * each, each ); const j = k - ( p.poses - tail ), now = skirt.positions, w = THREE.MathUtils.smoothstep( ( j + 1 ) / ( tail + 1 ), 0, 1 );
         skirt.show( j < 0 ? undefined : now.map( ( v, n ) => v + ( lead[ j ][ n ] - v ) * w ) );
       } }
@@ -217,8 +239,8 @@ $( 'video' ).onclick = async () => {
   const signal = { stop: false }; $( 'cancel' ).onclick = () => { signal.stop = true; }; $( 'busy' ).hidden = false; $( 'bar' ).value = 0; $( 'busyText' ).textContent = '動画を作っています…'; $( 'cancel' ).focus(); say();
   try {
     const t0 = performance.now(), blob = await exportVideo( + $( 'loops' ).value, ( x ) => { $( 'bar' ).value = x; const left = ( performance.now() - t0 ) / x * ( 1 - x ) / 1000; $( 'busyText' ).textContent = `動画を作っています… ${ Math.round( x * 100 ) }%（残り約${ Math.ceil( left ) }秒）`; }, signal );
-    if ( blob ) { save( blob, `${ fileName }_${ state.shape }.mp4` ); say( '動画を保存しました。' ); } else say( '中止しました。' );
-  } catch ( e ) { console.error( e ); say( e.message === 'NO_ENCODER' ? 'このブラウザでは動画を作れません。新しいChromeかEdgeで開いてください。' : '動画を作れませんでした。くり返しを減らすか、ブラウザを開き直して試してください。' ); }
+    if ( blob ) { save( blob, `${ fileName }_${ talk.on ? 'talk_' : '' }${ state.shape }.mp4` ); say( '動画を保存しました。' ); } else say( '中止しました。' );
+  } catch ( e ) { console.error( e ); say( e.message === 'NO_AUDIO_ENCODER' ? 'このブラウザでは声を入れられません。新しいChromeで開いてください。' : e.message === 'NO_ENCODER' ? 'このブラウザでは動画を作れません。新しいChromeかEdgeで開いてください。' : '動画を作れませんでした。くり返しを減らすか、ブラウザを開き直して試してください。' ); }
   $( 'busy' ).hidden = true;
 };
 $( 'png' ).onclick = async () => { const b = await exportPng(); if ( b ) { save( b, `${ fileName }.png` ); say( '画像を保存しました。' ); } else say( '画像を作れませんでした。' ); };
@@ -236,4 +258,4 @@ $( 'glb' ).onclick = async () => {
 renderer.domElement.addEventListener( 'webglcontextlost', ( e ) => { e.preventDefault(); say( '表示が止まりました。ページを開き直してください。' ); } );
 new ResizeObserver( () => { if ( ! busy ) { fit(); dirty = true; } } ).observe( $( 'stage' ) );
 fit(); resetView(); refresh(); requestAnimationFrame( loop );
-window.__app = { ready: true, state, wear, dress, open, get skirt() { return skirt; }, get pace() { return pace; }, feet, setFeet, measure: () => measure( avatar ), estimate: () => estimate( avatar ), exportVideo, exportPng, exportGlb, refresh, outline, aim, get points() { return points; }, pose, draw, setSize, camera, controls, get avatar() { return avatar; }, get busy() { return busy; }, set busy( v ) { busy = v; } };
+window.__app = { ready: true, state, wear, talk, dress, setClip, open, get skirt() { return skirt; }, get pace() { return pace; }, feet, setFeet, measure: () => measure( avatar ), estimate: () => estimate( avatar ), exportVideo, exportPng, exportGlb, refresh, outline, aim, get points() { return points; }, pose, draw, setSize, camera, controls, get avatar() { return avatar; }, get busy() { return busy; }, set busy( v ) { busy = v; } };

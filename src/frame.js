@@ -21,14 +21,17 @@ function pickVertices( { mesh, sourceGeometry: g } ) {
 }
 
 // outermost points over the current clip, relative to the turntable. Leaves the character in the last sampled pose.
-export function clipPoints( avatar ) {
+// low: leave out everything below this height, for a closer view; the arms may then leave the picture
+export function clipPoints( avatar, low = - 1e9 ) {
+  const arms = new Set(); if ( low > - 1e9 ) for ( const { b } of avatar.upperArms() ) b.traverse( ( o ) => arms.add( o ) );
+  const isArm = ( mesh, g, i ) => { if ( ! arms.size || ! mesh.isSkinnedMesh ) return false; const I = g.attributes.skinIndex, W = g.attributes.skinWeight; let m = 0; for ( let c = 0; c < 4; c ++ ) if ( arms.has( mesh.skeleton.bones[ I.getComponent( i, c ) ] ) ) m += W.getComponent( i, c ); return m > 0.5; };
   const steps = Math.min( 240, Math.max( 48, Math.ceil( avatar.loopSeconds * 12 ) ) ), P = [], v = new THREE.Vector3(), into = new THREE.Matrix4();
   for ( const part of avatar.parts ) part.outer ??= pickVertices( part );
   for ( let k = 0; k < steps; k ++ ) {
     avatar.pose( k / steps * avatar.loopSeconds ); avatar.root.updateMatrixWorld( true ); if ( avatar.root.parent ) into.copy( avatar.root.parent.matrixWorld ).invert();
     for ( const { mesh, sourceGeometry: g, outer: L } of avatar.parts ) {
       if ( mesh.isSkinnedMesh ) mesh.skeleton.update();
-      for ( const i of L ) { v.fromBufferAttribute( g.attributes.position, i ); if ( mesh.isSkinnedMesh ) mesh.applyBoneTransform( i, v ); v.applyMatrix4( mesh.matrixWorld ).applyMatrix4( into ); P.push( v.x, v.y, v.z ); }
+      for ( const i of L ) { if ( isArm( mesh, g, i ) ) continue; v.fromBufferAttribute( g.attributes.position, i ); if ( mesh.isSkinnedMesh ) mesh.applyBoneTransform( i, v ); v.applyMatrix4( mesh.matrixWorld ).applyMatrix4( into ); if ( v.y >= low ) P.push( v.x, v.y, v.z ); }
     }
   }
   return outer( P ).map( ( i ) => new THREE.Vector3( P[ i * 3 ], P[ i * 3 + 1 ], P[ i * 3 + 2 ] ) );

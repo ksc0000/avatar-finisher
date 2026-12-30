@@ -47,7 +47,7 @@ export class Avatar {
     this.feet.findTilt(); bakeAvatar( renderer, this.parts, this.face );
     this.restHips = this.hips ? this.hips.getWorldPosition( new THREE.Vector3() ) : null;
     this.rest = this.bones.map( ( b ) => [ b, b.quaternion.clone(), b.position.clone() ] );
-    this.setClip( this.clips[ 0 ]?.name );
+    this.leant = []; this.arms = 0; this.setClip( this.clips[ 0 ]?.name );
   }
 
   // the face = front-most skin in the lower middle of the head; kept smoother in clay
@@ -85,15 +85,27 @@ export class Avatar {
   get loopSeconds() { return this.clip ? this.clip.duration : 5; }
 
   pose( t ) {
-    this.root.position.copy( this.base ); this.root.rotation.set( 0, 0, 0 );
-    if ( ! this.clip ) { this.idle( t ); this.after?.(); return; }
-    this.feet.restore(); this.mixer.setTime( t % this.clip.duration ); this.feet.correct();
+    this.root.position.copy( this.base ); this.root.rotation.set( 0, 0, 0 ); for ( const [ b, q ] of this.leant ) b.quaternion.copy( q ); this.leant = [];
+    if ( ! this.clip ) { this.idle( t ); this.speech?.( this ); this.after?.(); return; }
+    this.feet.restore(); this.mixer.setTime( t % this.clip.duration ); this.feet.correct(); this.speech?.( this ); // speech: mouth and head while talking
     if ( this.hips ) { // stay on the turntable: cancel most of the horizontal travel
       this.root.updateMatrixWorld( true ); const p = this.hips.getWorldPosition( new THREE.Vector3() ); this.root.parent?.worldToLocal( p );
       this.root.position.x += ( this.restHips.x - p.x ) * 0.85; this.root.position.z += ( this.restHips.z - p.z ) * 0.85;
     }
     this.ground(); this.after?.(); // after: the skirt moves the arms out of its way
   }
+  /** the pose the file was made in, standing on 0 */
+  atRest() { this.leant = []; this.rest.forEach( ( [ b, q, p ] ) => { b.quaternion.copy( q ); b.position.copy( p ); } ); this.root.position.copy( this.base ); this.root.rotation.set( 0, 0, 0 ); this.root.updateMatrixWorld( true ); for ( const { mesh } of this.parts ) if ( mesh.isSkinnedMesh ) mesh.skeleton.update(); }
+  // turns a bone about the character's own axes; angles in degrees
+  turn( b, x, z ) { this.root.updateMatrixWorld( true ); const w = b.parent.getWorldQuaternion( new THREE.Quaternion() ), r = this.root.getWorldQuaternion( new THREE.Quaternion() ), q = r.clone().multiply( new THREE.Quaternion().setFromEuler( new THREE.Euler( x * Math.PI / 180, 0, z * Math.PI / 180 ) ) ).multiply( r.invert() ); b.quaternion.premultiply( w ).premultiply( q ).premultiply( w.invert() ); }
+  lean( nod, tilt ) { if ( ! this.head || ! nod && ! tilt ) return; this.leant.push( [ this.head, this.head.quaternion.clone() ] ); this.turn( this.head, nod, tilt ); }
+  // upper arms with the side they hang on, and how far they stand off the body in the rest pose
+  upperArms() {
+    const at = ( b ) => b.getWorldPosition( new THREE.Vector3() ), c = this.bones.filter( ( b ) => /arm/i.test( b.name ) && ! /fore|lower|twist|roll|armature|ik|ctrl/i.test( b.name ) && b.children.some( ( k ) => k.isBone ) );
+    return c.map( ( b ) => { const p = at( b ), q = at( b.children.find( ( k ) => k.isBone ) ), side = Math.sign( p.x - ( this.hips ? at( this.hips ).x : 0 ) ) || 1; return { b, side, off: Math.atan2( side * ( q.x - p.x ), p.y - q.y ) * 180 / Math.PI }; } );
+  }
+  /** degrees that bring wide-spread arms (T-pose) down to an easy stance; 0 when they hang already */
+  armsDown() { this.atRest(); const o = this.upperArms().map( ( a ) => a.off ); const most = Math.max( 0, ...o ); return most > 50 ? Math.round( most - 38 ) : 0; }
   // height of the lowest sole in the current pose
   soleHeight( share ) {
     this.root.updateMatrixWorld( true ); const v = new THREE.Vector3(), ys = [];
@@ -118,6 +130,7 @@ export class Avatar {
       else if ( /neck|head$/i.test( b.name ) ) e.set( s( 2, 0.6 ) * 0.03, s( 1 ) * 0.1, s( 1, 2 ) * 0.04 );
       else continue; b.quaternion.multiply( q.setFromEuler( e ) );
     }
+    if ( this.arms ) for ( const { b, side } of this.armBones ??= this.upperArms() ) this.turn( b, 0, - side * this.arms );
   }
   dispose() {
     this.root.removeFromParent();

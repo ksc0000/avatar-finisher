@@ -68,8 +68,8 @@ export class Feet {
     const h = this.set.on ? this.set.solid / 100 : 0;
     for ( const s of this.skins ) {
       if ( s.solid === h ) continue; s.solid = h;
-      const { skinIndex: I, skinWeight: W } = s.geometry.attributes; I.copy( s.I0 ); W.copy( s.W0 ); I.needsUpdate = W.needsUpdate = true; if ( ! h ) continue;
-      for ( let i = 0; i < I.count; i ++ ) {
+      const { skinIndex: I, skinWeight: W } = s.geometry.attributes; for ( let i = 0; i < s.I0.count; i ++ ) for ( let c = 0; c < 4; c ++ ) { I.setComponent( i, c, s.I0.getComponent( i, c ) ); W.setComponent( i, c, s.W0.getComponent( i, c ) ); } I.needsUpdate = W.needsUpdate = true; if ( ! h ) continue;
+      for ( let i = 0; i < s.I0.count; i ++ ) { // a cut mouth adds points at the end
         const k = 1 - THREE.MathUtils.smoothstep( s.rest[ i * 3 + 1 ], h, h * SOLID_BLEND ); if ( k <= 0 ) continue;
         const w = new Map(); let leg = 0;
         for ( let c = 0; c < 4; c ++ ) { const j = I.getComponent( i, c ), x = W.getComponent( i, c ); w.set( j, ( w.get( j ) || 0 ) + x * ( 1 - k ) ); if ( s.legs.has( j ) ) leg += x; }

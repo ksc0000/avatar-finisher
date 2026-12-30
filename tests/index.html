@@ -6,7 +6,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { Avatar } from '../src/avatar.js'; import { estimate } from '../src/auto.js'; import { bakeGlb } from '../src/glb.js'; import { clipPoints, frame } from '../src/frame.js';
-import { makeRig } from './rig.js'; import { compare, structure } from './compare.js';
+import { Mouth } from '../src/mouth.js'; import { Listener, RATE } from '../src/voice.js'; import { encodeVideo, pickCodec } from '../src/video.js'; import { makeRig } from './rig.js'; import { compare, structure } from './compare.js';
 const results = [], check = ( name, ok, note = '' ) => { results.push( { name, ok: !! ok, note } ); const li = document.createElement( 'li' ); li.textContent = `${ ok ? 'OK' : 'NG' }　${ name }　${ note }`; li.className = ok ? '' : 'ng'; document.getElementById( 'list' ).append( li ); };
 try {
   const renderer = new THREE.WebGLRenderer(), rig = makeRig(), a = await Avatar.parse( rig.slice( 0 ), renderer ), set = {};
@@ -29,6 +29,18 @@ try {
   for ( const [ w, h ] of [ [ 9, 16 ], [ 16, 9 ], [ 1, 1 ] ] ) { const cam = new THREE.PerspectiveCamera( 30, w / h ), target = new THREE.Vector3(); cam.position.set( 1, 1, 4 ); frame( cam, target, pts ); cam.updateProjectionMatrix(); let most = 0;
     for ( let k = 0; k < 30; k ++ ) { a.pose( ( k + 0.5 ) / 30 * a.loopSeconds ); a.root.updateMatrixWorld( true ); for ( const { mesh, sourceGeometry: g } of a.parts ) { mesh.skeleton.update(); for ( let i = 0; i < g.attributes.position.count; i ++ ) { v.fromBufferAttribute( g.attributes.position, i ); mesh.applyBoneTransform( i, v ); v.applyMatrix4( mesh.matrixWorld ).project( cam ); most = Math.max( most, Math.abs( v.x ), Math.abs( v.y ) ); } } }
     check( `画面 ${ w }:${ h } で、はみ出さず大きく写る`, most < 1 && most > 0.85, `${ ( most * 100 ).toFixed( 0 ) }%` ); }
+  { // a mouth cut into the chest of the box figure: it must open, shut again, and leave nothing behind
+    a.setClip( 'Walking' ); a.setFeet( {} ); a.atRest(); const part = a.parts[ 0 ], g = part.sourceGeometry, was = g.attributes.position.array.slice(), index = g.index.array.slice(), n = g.attributes.position.count;
+    const mouth = new Mouth( a, { open: false, line: [ [ - 0.08, 1.2, 0.11 ], [ - 0.04, 1.2, 0.11 ], [ 0, 1.2, 0.11 ], [ 0.04, 1.2, 0.11 ], [ 0.08, 1.2, 0.11 ] ], lower: null, teeth: true } ), at = () => part.sourceGeometry.attributes.position.array.slice(), far = ( p, q ) => { let m = 0; for ( let i = 0; i < p.length; i ++ ) m = Math.max( m, Math.abs( p[ i ] - q[ i ] ) ); return m; };
+    mouth.set( 0, 0, true ); const shut = at(); check( '口を付けても、元の頂点の番号と閉じた形は変わらない', shut.length > was.length && far( was, shut ) < 1e-5 ); mouth.set( 1, 0, true ); const open = at(); check( '口が開く', far( shut, open ) > 0.01, `${ ( far( shut, open ) * 100 ).toFixed( 1 ) }cm` );
+    const same = structure( rig, bakeGlb( a, { Walking: { ...set.Walking, solid: 0 } } ).bytes ); check( '口を付けたままでも、GLBは元の形で保存される', ! same.length, same.join( ', ' ) );
+    mouth.dispose(); const back = part.sourceGeometry; check( '口を外すと元に戻る', back.attributes.position.count === n && far( was, at() ) === 0 && back.index.array.every( ( x, i ) => x === index[ i ] ) ); }
+  { // sound: loud parts open the mouth, and the saved file plays them at the right time
+    const sound = new AudioBuffer( { length: RATE * 2, sampleRate: RATE, numberOfChannels: 1 } ), d = sound.getChannelData( 0 ); for ( let i = 0; i < 9600; i ++ ) d[ RATE + i ] = 0.6 * Math.sin( i / RATE * 2 * Math.PI * 300 );
+    const l = new Listener( d ); check( '音の大きいところで口が開き、静かなところで閉じる', l.at( 1.1 )[ 0 ] > 0.3 && l.at( 0.5 )[ 0 ] < 0.05 );
+    const canvas = Object.assign( document.createElement( 'canvas' ), { width: 320, height: 320 } ), x = canvas.getContext( '2d' ), codec = await pickCodec( 320, 320, 30 );
+    if ( codec ) { const blob = await encodeVideo( { canvas, width: 320, height: 320, fps: 30, frames: 60, codec, sound, signal: {}, onProgress() {}, draw: ( i ) => { x.fillStyle = `hsl(${ i * 6 },80%,50%)`; x.fillRect( 0, 0, 320, 320 ); } } );
+      const b = ( await new OfflineAudioContext( 1, 1, RATE ).decodeAudioData( await blob.arrayBuffer() ) ).getChannelData( 0 ), at = b.findIndex( ( y ) => Math.abs( y ) > 0.2 ), ms = ( at / RATE - 1 ) * 1000; check( '保存した動画の音がずれない', Math.abs( ms ) < 8, `${ ms.toFixed( 1 ) }ms` ); } }
 } catch ( e ) { console.error( e ); check( '途中で止まった', false, e.message ); }
 const ng = results.filter( ( r ) => ! r.ok ).length; document.getElementById( 'sum' ).textContent = ng ? `${ ng }件の問題があります` : `すべてOK（${ results.length }件）`; window.__app = { ready: true, results };
 </script></body></html>

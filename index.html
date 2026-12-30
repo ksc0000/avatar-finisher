@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>3Dキャラ仕上げ</title><link rel="icon" href="data:,">
-<!-- everything stays on this PC: the page may only talk to the server it came from -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'">
+<!-- everything stays on this PC: the page may only talk to the server it came from and to VOICEVOX on this PC -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self' blob: data: http://127.0.0.1:50021; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'">
 <link rel="stylesheet" href="./src/style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 </head><body>
 <main id="stage"><canvas id="c" aria-label="キャラクターの表示"></canvas>
   <div id="empty"><p>AIで作った3Dキャラ（GLBファイル）を<br>ここにドロップしてください</p><button type="button" class="main" data-open>ファイルを選ぶ</button><small>ファイルはこのPCの外に送られません</small></div>
+  <div id="dots"></div>
   <div id="msg" role="status"></div>
 </main>
 <aside id="panel">
@@ -43,6 +44,25 @@
         <small id="skirtRate"></small>
       </div>
     </section>
+    <section id="talkBox"><h2>しゃべらせる（試作）</h2>
+      <div class="line" id="mouthLine"><button type="button" id="mouthSet">口の位置を決める</button><button type="button" id="mouthOff" hidden>口を元に戻す</button></div>
+      <div id="mouthEdit" hidden>
+        <span>元の口は</span><div class="seg" id="mouthKind" role="group" aria-label="元の口"><button type="button" data-v="shut">閉じている</button><button type="button" data-v="open">開いている</button></div>
+        <p id="mouthAsk" role="status"></p>
+        <div id="mouthTryBox"><label>口を動かして確かめる<input type="range" id="mouthTry" min="0" max="100"></label></div>
+        <div class="line"><button type="button" id="mouthAgain">点をやり直す</button><button type="button" id="mouthQuit">やめる</button><button type="button" class="main" id="mouthDone">これで決定</button></div>
+        <small>ドラッグで向き、ホイールで大きさを変えられます。</small>
+      </div>
+      <div id="talk" hidden>
+        <div class="seg" id="voiceKind" role="group" aria-label="声の用意"><button type="button" data-v="text">文字から作る</button><button type="button" data-v="file">音声ファイル</button></div>
+        <div id="voiceNone"><small>文字から声を作るには、無料ソフトのVOICEVOXを起動しておきます。</small><button type="button" class="wide" id="engineTry">VOICEVOXにつなぐ</button></div>
+        <div id="voiceText" hidden><label>声<select id="who"></select></label><textarea id="words" rows="3" maxlength="400" aria-label="話す言葉" placeholder="話す言葉を書く"></textarea><div id="paceBox"></div><button type="button" class="wide" id="say">声を作る</button></div>
+        <div id="voiceFile" hidden><button type="button" class="wide" id="soundPick">音声ファイルを選ぶ</button><input type="file" id="soundFile" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden><small>声だけの音声が向いています。音楽が混ざると、口が合いにくくなります。</small></div>
+        <div class="line"><button type="button" class="main" id="hear">聞いてみる</button><small id="voiceName"></small></div>
+        <small id="credit" hidden></small>
+        <details><summary>こまかく調整</summary><div id="talkSliders"></div><label class="check" id="teethLine"><input type="checkbox" id="teeth">上の歯を見せる</label></details>
+      </div>
+    </section>
     <section><h2>背景</h2>
       <div class="seg" id="bg" role="group" aria-label="背景"></div>
       <label class="check" id="dofLine"><input type="checkbox" id="dof" checked>背景をぼかす</label>
@@ -51,16 +71,17 @@
     </section>
     <section><h2>画面</h2>
       <div class="seg" id="shape" role="group" aria-label="画面の形"></div>
+      <div class="seg" id="crop" role="group" aria-label="写す範囲"></div>
       <label class="check"><input type="checkbox" id="fitOn" checked>キャラを画面いっぱいに写す（自動）</label>
       <div id="sizeBox"></div>
       <button type="button" id="view">カメラを戻す</button>
     </section>
     <section><h2>書き出し</h2>
-      <label>動きのくり返し<select id="loops"></select></label>
+      <label id="loopsLine">動きのくり返し<select id="loops"></select></label><small id="talkOut" hidden></small>
       <button type="button" class="main wide" id="video">動画を書き出す</button>
       <button type="button" class="wide" id="png">今のポーズを背景透明のPNGで保存</button>
       <div id="glbBox"><button type="button" class="wide" id="glb">足を直したモデルをGLBで保存</button>
-      <small>BlenderやUnityなどに読み込む用です。入るのは足の直しだけです。粘土の見た目・コマ数・背景・回転・スカートは入りません。</small></div>
+      <small>BlenderやUnityなどに読み込む用です。入るのは足の直しだけです。粘土の見た目・コマ数・背景・回転・スカート・口の動きは入りません。</small></div>
     </section>
   </fieldset>
 </aside>

@@ -2,6 +2,8 @@
 
 **AIで作った3Dキャラは、歩かせると足がぐにゃっとつぶれがちです。その足を直して、動画・背景が透明な画像・3Dファイル（GLB）にする道具です。**
 
+口の位置を教えれば、声に合わせてしゃべらせることもできます。
+
 ブラウザで動きます。ファイルはこのPCの外に送られません。無料です（MIT）。
 
 ![足の直す前と直した後](docs/images/walk.gif)
@@ -9,6 +11,7 @@
 - **足を直す** … ボタンを1回押すと、足裏の傾き、つま先の折れ、丸い足のゆがみなどを自動で合わせます
 - **見た目を変える** … 元のまま、または粘土風。背景は粘土の台か、好きな色の無地
 - **揺れるスカートを着せる（試作）** … 布の動きを計算して、歩き・走り・風に合わせて揺らします。丈、広がり、生地、色を選べます
+- **しゃべらせる（試作）** … 口の位置をクリックすると、口が開くようになります。文字から作った声（VOICEVOX）か音声ファイルに合わせて話し、声つきの動画にできます
 - **書き出す** … 動画（MP4）、背景が透明なPNG、足を直したGLB
 
 ![見た目と背景の組み合わせ](docs/images/looks.jpg)
@@ -42,11 +45,22 @@ python serve.py
 4. 縦・横・正方形を選んで**動画を書き出す**。画像なら**今のポーズを背景透明のPNGで保存**
 5. ほかのソフトで使うなら**足を直したモデルをGLBで保存**（先に「すべての動きを自動で合わせる」を押すと、全部の動きが直ります）
 
+### しゃべらせる
+
+1. **口の位置を決める**を押し、画面の案内どおりに口をクリックする（閉じた口は3か所、開いた口は4か所）。点は後からドラッグで直せます
+2. つまみで口を開け閉めして確かめ、**これで決定**を押す
+3. 声を用意する
+   - **文字から作る** … [VOICEVOX](https://voicevox.hiroshiba.jp/) を起動しておき、声を選んで言葉を書く。口は音の1つずつに合わせて動きます
+   - **音声ファイル** … 録音した声などを選ぶ。声の大きさと響きから口の形を推測するので、文字から作るときより大まかです
+4. **聞いてみる**で確かめて、**動画を書き出す**。「写す範囲」で全身・上半身・顔を選べます
+
+VOICEVOX の声を使った動画を公開するときは、「VOICEVOX:（声の名前）」と書いてください。使ってよい範囲は声ごとに違います。
+
 キャラは、動きの間ずっとはみ出さない大きさで自動で写ります。「キャラの大きさ」かマウスのホイールで変えられます。右ドラッグで位置を動かすと、自動はオフになります。
 
 ## 書き出すもの
 
-- **動画**：MP4（1080×1920、1920×1080、1080×1080）。1コマずつ描いて作るので、PCが遅くてもコマ落ちしません。動きの最後と最初がつながります。H.264 が使えないブラウザでは VP9 になります。音は付きません
+- **動画**：MP4（1080×1920、1920×1080、1080×1080）。1コマずつ描いて作るので、PCが遅くてもコマ落ちしません。動きの最後と最初がつながります。H.264 が使えないブラウザでは VP9 になります。音が付くのは、しゃべらせたときだけです
 - **画像**：背景が透明なPNG
 - **GLB**：足の直しを動きに焼き込んだモデル。元の形・骨・画像のデータはそのまま残し、足首・つま先・腰の高さの動きだけを1秒60コマで書き足します
 
@@ -61,6 +75,8 @@ python serve.py
 - 「足先をひとかたまりにする」の値は、モデル全体で1つしか持てません。動きごとに違うときは、一番大きい値が全部の動きに使われます
 - スカートは、腰と両脚の骨があるモデルだけに着せられます。WebGPUが使えるChromeが必要です。画面はPCの速さによって遅くなりますが、動画は正しい速さで保存します
 - スカートは動画と画像だけのものです。保存するGLBには入りません。着せている間は、手が当たらないように腕を少し開きます
+- 口は動画と画像だけのものです。保存するGLBには入りません。まばたきと表情は付きません
+- 口が牙・ひげ・マスクなどで隠れているキャラは、つながりが不自然に見えることがあります
 - 走る動きは、歩きほど足裏が平らになりません
 - 左右の靴がつながっているなど、元の形そのものの崩れは直せません（見つけたときは画面で知らせます）
 - 骨（ボーン）と動きが入っていないファイルは、足を直せません（表示と書き出しはできます）
@@ -68,7 +84,7 @@ python serve.py
 
 ## 動作チェック
 
-`python serve.py` で開いたあと、同じアドレスの `/tests/index.html` を開くと、箱でできた人形を使って、足の直し・GLBの保存・画面の収まりを調べます。
+`python serve.py` で開いたあと、同じアドレスの `/tests/index.html` を開くと、箱でできた人形を使って、足の直し・GLBの保存・画面の収まり・口の開け閉め・音のずれを調べます。
 
 ## 作例画像について
 
@@ -96,8 +112,9 @@ You need Python 3 and Chrome. Run `python serve.py`, then:
 1. Drop a GLB file on the page and pick a motion (動き)
 2. Press 自動で合わせる (auto-fix) and compare 直す前 / 直した後 (before / after)
 3. Pick a look (見た目: original or clay) and a background (背景: clay stage or plain colour)
-4. Export MP4 (動画を書き出す), a transparent PNG (PNGで保存) or a fixed GLB (GLBで保存)
+4. Optional: make it talk (しゃべらせる, prototype). Click 3 or 4 points on the mouth, then type a line (needs a running VOICEVOX) or pick a sound file
+5. Export MP4 (動画を書き出す), a transparent PNG (PNGで保存) or a fixed GLB (GLBで保存)
 
-Limits: tested only with GLB files made with Meshy, facing +Z, in Chrome on Windows. Exported GLBs were checked in Blender 5.3; Unity, Edge, Firefox and Safari are untested. The clay look, background and camera are not stored in the GLB. Walking soles sit about 1 cm below the floor in the GLB unless you set 高さの微調整 (height) to 0 first. Running feet end up less flat than walking feet.
+Limits: tested only with GLB files made with Meshy, facing +Z, in Chrome on Windows. Exported GLBs were checked in Blender 5.3; Unity, Edge, Firefox and Safari are untested. The clay look, background and camera are not stored in the GLB. Walking soles sit about 1 cm below the floor in the GLB unless you set 高さの微調整 (height) to 0 first. Running feet end up less flat than walking feet. The talking mouth is for video and PNG only; it is not stored in the GLB, and there is no blinking.
 
 MIT License © Chrysant Works. Bundled: three.js (MIT), three-drape (cloth, Apache 2.0), meshoptimizer decoder (MIT), Draco decoder (Apache 2.0).
