@@ -7,7 +7,7 @@
 </head><body>
 <main id="stage"><canvas id="c" aria-label="キャラクターの表示"></canvas>
   <div id="empty"><p>AIで作った3Dキャラ（GLBファイル）を<br>ここにドロップしてください</p><button type="button" class="main" data-open>ファイルを選ぶ</button><small>ファイルはこのPCの外に送られません</small></div>
-  <div id="dots"></div>
+  <div id="dots"></div><div id="eyeDots"></div>
   <div id="msg" role="status"></div>
 </main>
 <aside id="panel">
@@ -42,6 +42,19 @@
           <label class="check"><input type="checkbox" id="skirtArms">手が当たらないように腕を開く</label></details>
         <button type="button" class="wide" id="skirtReset">布を整え直す</button>
         <small id="skirtRate"></small>
+      </div>
+    </section>
+    <section id="eyeBox"><h2>まばたきと表情（試作）</h2>
+      <div class="line" id="eyeLine"><button type="button" id="eyeSet">目の位置を決める</button><button type="button" id="eyeOff" hidden>目を元に戻す</button></div>
+      <div id="eyeEdit" hidden>
+        <p id="eyeAsk" role="status"></p>
+        <div id="eyeTryBox"><label>目を閉じて確かめる<input type="range" id="eyeTry" min="0" max="100"></label></div>
+        <div class="line"><button type="button" id="eyeAgain">点をやり直す</button><button type="button" id="eyeQuit">やめる</button><button type="button" class="main" id="eyeDone">これで決定</button></div>
+        <small>白目まで含めた、目の開いている部分のふちを選びます。ホイールで大きくできます。</small>
+      </div>
+      <div id="face" hidden>
+        <label class="check"><input type="checkbox" id="blink">ときどき、まばたきする</label>
+        <div class="seg" id="moods" role="group" aria-label="表情"></div>
       </div>
     </section>
     <section id="talkBox"><h2>しゃべらせる（試作）</h2>

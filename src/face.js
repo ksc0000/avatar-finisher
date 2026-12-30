@@ -1,0 +1,70 @@
+// "Eyes and expressions": marking both eyes on the picture, blinking on its own, and a few expressions.
+import * as THREE from 'three';
+import { Eyes } from './eyes.js';
+
+const $ = ( id ) => document.getElementById( id ), EVERY = 3.4;
+const ASK = [ 'の、左はしをクリックしてください', 'の、右はしをクリックしてください', 'の、上のふちのまん中をクリックしてください（まつげのすぐ下）', 'の、下のふちのまん中をクリックしてください' ];
+// [ name, left, right, smile ]: how far each eye is shut, and whether the lids meet in an arch
+export const MOODS = { open: [ 'ふつう', 0, 0, 0 ], happy: [ 'にっこり', 1, 1, 1 ], half: [ '半目', 0.42, 0.42, 0 ], wink: [ 'ウインク', 0, 1, 1 ], shut: [ '閉じる', 1, 1, 0 ] };
+const rough = ( i ) => { const f = Math.sin( i * 127.1 + 3.7 ) * 43758.5453; return f - Math.floor( f ); };
+
+/** 0 open … 1 shut at t seconds. period: the blinks fit a loop of that length; step: seconds one pose is held, so that no blink falls between two poses */
+export function blinkAt( t, period, step = 1 / 60 ) {
+  const n = Math.max( 1, Math.round( period / EVERY ) ), slot = period / n, i = Math.floor( ( ( t % period ) + period ) % period / slot ), u = ( ( t % period ) + period ) % period - slot * ( i + 0.25 + 0.4 * rough( i ) );
+  const down = 0.07, hold = Math.max( 0.05, step * 1.01 ), up = 0.13, v = u < 0 ? 0 : u < down ? u / down : u < down + hold ? 1 : Math.max( 0, 1 - ( u - down - hold ) / up ); return v * v * ( 3 - 2 * v );
+}
+
+/** app: { avatar(), renderer, camera, canvas, say, look(), step(), dirty(), rest(), begin(), end( done ) } */
+export function setupFace( app ) {
+  const F = { editing: false, eyes: null, now: 0, period: 0, blink: true, mood: 'open' }; let marks = [], before = null, skin = null, preview = 0;
+  const ray = new THREE.Raycaster(), hit = () => ray.intersectObjects( skin.children )[ 0 ]?.point.toArray() ?? null, done = () => marks.length === 8;
+  const under = ( e ) => { const r = app.canvas.getBoundingClientRect(); ray.setFromCamera( new THREE.Vector2( ( e.clientX - r.left ) / r.width * 2 - 1, 1 - ( e.clientY - r.top ) / r.height * 2 ), app.camera ); return hit(); };
+  function build() {
+    F.eyes?.dispose(); F.eyes = null; app.rest(); const pair = [ marks.slice( 0, 4 ), marks.slice( 4 ) ];
+    const bad = pair.some( ( [ l, r, t, b ] ) => r[ 0 ] - l[ 0 ] < 0.004 || t[ 1 ] - b[ 1 ] < 0.002 ) || Math.max( pair[ 0 ][ 0 ][ 0 ], pair[ 1 ][ 0 ][ 0 ] ) < Math.min( pair[ 0 ][ 1 ][ 0 ], pair[ 1 ][ 1 ][ 0 ] );
+    if ( bad ) app.say( '2つの目の点の並びが合いません。点をやり直してください。' );
+    else try { F.eyes = new Eyes( app.avatar(), app.renderer, pair ); F.eyes.wear( app.look() ); app.say(); } catch ( e ) { console.warn( e ); app.say( 'そこには目を作れませんでした。点をやり直してください。' ); }
+    app.dirty(); show();
+  }
+  function dots() {
+    const box = $( 'eyeDots' ), H = F.editing ? marks : [], v = new THREE.Vector3(); while ( box.children.length > H.length ) box.lastChild.remove(); while ( box.children.length < H.length ) box.append( grip() );
+    const r = app.canvas.getBoundingClientRect(), s = $( 'stage' ).getBoundingClientRect(); H.forEach( ( p, k ) => { v.fromArray( p ).project( app.camera ); const b = box.children[ k ]; b.style.left = r.left - s.left + ( v.x + 1 ) / 2 * r.width + 'px'; b.style.top = r.top - s.top + ( 1 - v.y ) / 2 * r.height + 'px'; b.classList.toggle( 'low', k > 3 ); } );
+  }
+  function grip() {
+    const b = Object.assign( document.createElement( 'button' ), { type: 'button', ariaLabel: '目の点' } ), at = () => [ ...$( 'eyeDots' ).children ].indexOf( b ), put = ( p ) => { if ( p ) { marks[ at() ] = p; app.dirty(); } };
+    b.onpointerdown = ( e ) => { e.preventDefault(); b.focus(); b.setPointerCapture( e.pointerId ); b.onpointermove = ( m ) => put( under( m ) ); b.onpointerup = b.onpointercancel = () => { b.onpointermove = b.onpointerup = b.onpointercancel = null; if ( done() ) build(); }; };
+    b.onkeydown = ( e ) => { const d = { ArrowLeft: [ - 1, 0 ], ArrowRight: [ 1, 0 ], ArrowUp: [ 0, 1 ], ArrowDown: [ 0, - 1 ] }[ e.key ]; if ( ! d ) return; e.preventDefault(); const p = marks[ at() ]; ray.set( new THREE.Vector3( p[ 0 ] + d[ 0 ] * 0.0008, p[ 1 ] + d[ 1 ] * 0.0008, 9 ), new THREE.Vector3( 0, 0, - 1 ) ); put( hit() ); }; b.onkeyup = ( e ) => { if ( e.key.startsWith( 'Arrow' ) && done() ) build(); };
+    return b;
+  }
+  let down = null; app.canvas.addEventListener( 'pointerdown', ( e ) => { down = e.button === 0 ? [ e.clientX, e.clientY ] : null; } );
+  app.canvas.addEventListener( 'pointerup', ( e ) => { if ( ! F.editing || ! down || done() || Math.hypot( e.clientX - down[ 0 ], e.clientY - down[ 1 ] ) > 5 ) return; const p = under( e ); if ( ! p ) return; marks.push( p ); app.say(); if ( done() ) { preview = 1; build(); } app.dirty(); show(); } );
+
+  async function edit() {
+    if ( F.editing ) return; await app.begin(); before = F.eyes ? marks.map( ( p ) => [ ...p ] ) : null; F.editing = true; app.rest(); preview = 0;
+    skin = new THREE.Group(); for ( const { sourceGeometry: s } of app.avatar().parts ) { const g = new THREE.BufferGeometry(); g.setAttribute( 'position', s.attributes.aRest ); g.setIndex( s.index ); skin.add( new THREE.Mesh( g, new THREE.MeshBasicMaterial( { side: THREE.DoubleSide } ) ) ); }
+    if ( ! F.eyes ) marks = []; show(); $( 'eyeBox' ).scrollIntoView( { block: 'nearest' } );
+  }
+  async function finish( keep ) {
+    if ( ! keep ) { F.eyes?.dispose(); F.eyes = null; marks = before ?? []; if ( before ) build(); } const first = keep && ! before; F.editing = false; skin = null; app.say(); await app.end( first ); show(); dots();
+  }
+  $( 'eyeSet' ).onclick = edit; $( 'eyeDone' ).onclick = () => finish( true ); $( 'eyeQuit' ).onclick = () => finish( false ); $( 'eyeTry' ).oninput = ( e ) => { preview = e.target.value / 100; app.dirty(); };
+  $( 'eyeAgain' ).onclick = () => { F.eyes?.dispose(); F.eyes = null; marks = []; preview = 0; app.say(); app.dirty(); show(); };
+  $( 'eyeOff' ).onclick = () => { F.eyes?.dispose(); F.eyes = null; marks = []; app.dirty(); show(); };
+  $( 'blink' ).onchange = ( e ) => { F.blink = e.target.checked; app.dirty(); }; $( 'moods' ).onclick = ( e ) => { if ( e.target.dataset.v ) { F.mood = e.target.dataset.v; app.dirty(); show(); } };
+  $( 'moods' ).replaceChildren( ...Object.entries( MOODS ).map( ( [ k, [ t ] ] ) => { const b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: t } ); b.dataset.v = k; return b; } ) );
+
+  function show() {
+    const n = marks.length; document.body.classList.toggle( 'marking', F.editing ); $( 'eyeEdit' ).hidden = ! F.editing; $( 'eyeLine' ).hidden = F.editing; $( 'eyeSet' ).textContent = F.eyes ? '目の位置を直す' : '目の位置を決める'; $( 'eyeOff' ).hidden = ! F.eyes; $( 'face' ).hidden = F.editing || ! F.eyes;
+    $( 'eyeAsk' ).textContent = done() ? '白い点を動かして、目のふちに合わせられます。' : `${ n < 4 ? '画面の左にある目' : '次は、もう片方の目' }${ ASK[ n % 4 ] }（${ n + 1 }/8）`; $( 'eyeTryBox' ).hidden = ! F.eyes; $( 'eyeTry' ).value = preview * 100; $( 'eyeDone' ).disabled = ! F.eyes; $( 'eyeAgain' ).disabled = ! n;
+    $( 'blink' ).checked = F.blink; for ( const b of $( 'moods' ).children ) b.setAttribute( 'aria-pressed', b.dataset.v === F.mood );
+  }
+  return Object.assign( F, {
+    edit, finish, show, dots, build, mark: ( points ) => { marks = points; build(); }, wear: ( look ) => F.eyes?.wear( look ),
+    /** lids for the moment F.now; called before every drawing */
+    apply() {
+      if ( ! F.eyes ) return; F.eyes.follow(); if ( F.editing ) return F.eyes.set( preview );
+      const [ , l, r, smile ] = MOODS[ F.mood ], b = F.blink && l < 1 && r < 1 ? blinkAt( F.now, F.period || 3400, app.step() ) : 0; F.eyes.set( l + ( 1 - l ) * b, r + ( 1 - r ) * b, smile );
+    },
+    opened() { F.eyes?.dispose(); F.eyes = null; F.editing = false; F.mood = 'open'; marks = []; before = null; show(); },
+  } );
+}
