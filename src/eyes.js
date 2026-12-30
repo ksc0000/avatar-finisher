@@ -28,13 +28,21 @@ const FRAG = /* glsl */ `
 varying vec3 vEye; uniform sampler2D tPlate, tBare, tLids; uniform vec4 uEyeBox; uniform float uFit[ 12 ], uOff; uniform vec4 uShut; uniform mat3 uHeadTurn; float eyeSmooth = 0.0; vec3 eyeUp = vec3( 0.0, 0.0, 1.0 ); // shut: left, right, smile, on
 uniform float uInkGamma; vec3 tInk( vec3 c ) { return pow( c, vec3( uInkGamma ) ); }
 // Jelly: the painted iris lies at the bottom of a clear, soft dome. It shifts with the view, gathers light below, and shakes.
-uniform vec4 uIris[ 2 ]; uniform vec3 uCam; uniform vec4 uJelly; vec3 eyeShine = vec3( 0.0 );
+uniform vec4 uIris[ 2 ]; uniform vec3 uCam; uniform vec4 uJelly, uFizz; vec3 eyeShine = vec3( 0.0 );
 vec3 jelly( vec2 q, vec3 p, vec3 up, vec4 I, float roof, float mask, inout vec3 shine ) {
   float k = uJelly.z; vec3 V = normalize( uCam - p ); vec2 s = clamp( V.xy / max( V.z, 0.25 ) - up.xy / max( up.z, 0.25 ), - 1.1, 1.1 ), J = uJelly.xy;
   vec2 e = ( q - I.xy ) / I.zw - J * 0.55; e += vec2( - e.y * J.x, e.x * J.x ) * 0.25; e /= vec2( 1.0 + 0.45 * J.y, 1.0 - 0.45 * J.y ); float r = length( e ), dome = sqrt( max( 0.0, 1.0 - r * r / 1.44 ) );
-  vec2 g = e * ( 1.0 - 0.10 * k * dome ) - s * vec2( 1.0, I.z * uEyeBox.z / ( I.w * uEyeBox.w ) ) * 0.42 * k * dome, at = I.xy + g * I.zw; at.y = min( at.y, roof ); vec3 raw = texture2D( tPlate, q ).rgb, c = texture2D( tPlate, at ).rgb;
+  // Fizz: the inside never rests. Slow currents bend the picture, threads of light drift up through it, small bubbles rise
+  float z = uJelly.w, side = I.x > 0.5 ? 1.7 : 0.0, deepIn = smoothstep( 1.0, 0.5, r ); vec2 flow = vec2( sin( 4.2 * e.y - uFizz.x + side ) + 0.6 * sin( 7.1 * e.y + 2.3 * e.x - uFizz.y ), 0.8 * sin( 3.7 * e.x + uFizz.y + side ) + 0.6 * sin( 6.3 * e.x - 3.1 * e.y + uFizz.x ) ) * 0.055 * z * deepIn;
+  vec2 g = e * ( 1.0 - 0.10 * k * dome ) - s * vec2( 1.0, I.z * uEyeBox.z / ( I.w * uEyeBox.w ) ) * 0.42 * k * dome + flow, at = I.xy + g * I.zw; at.y = min( at.y, roof ); vec3 raw = texture2D( tPlate, q ).rgb, c = texture2D( tPlate, at ).rgb;
   float iris = 1.0 - smoothstep( 0.94, 1.04, r ), low = smoothstep( 0.25, - 0.85, e.y + s.y * 0.35 ) * smoothstep( 1.0, 0.55, length( e + vec2( s.x * 0.25, 0.12 ) ) ); vec3 deep = c * c / max( 0.05, max( c.r, max( c.g, c.b ) ) );
   c = mix( c, deep, 0.35 * k * iris * ( 1.0 - low ) ); c *= 1.0 - k * iris * ( 0.38 * smoothstep( - 0.1, 1.0, e.y ) + 0.30 * smoothstep( 0.72, 1.0, r ) ); shine += deep * low * iris * 0.8 * k;
+  if ( z > 0.0 ) {
+    vec2 m = e + flow * 1.6; float A = 5.2 * m.x + 1.4 * sin( 3.6 * m.y - uFizz.x + side ), B = 4.4 * m.y - uFizz.y + 1.3 * sin( 4.1 * m.x + uFizz.x ), web = pow( 1.0 - abs( sin( A * 0.5 + 0.35 * sin( B ) ) ), 5.0 ) + pow( 1.0 - abs( sin( B * 0.5 + 0.5 * sin( A ) ) ), 5.0 );
+    shine += mix( deep, vec3( 1.0 ), 0.25 ) * web * 0.42 * z * iris * deepIn * smoothstep( 0.75, - 0.5, e.y ); shine += deep * ( 0.16 + 0.16 * sin( uFizz.x + 2.0 * e.y ) ) * z * iris * smoothstep( 0.4, - 0.9, e.y );
+    for ( int i = 0; i < 9; i ++ ) { float n = float( i ), h = fract( sin( n * 12.99 + side * 7.0 ) * 437.58 ), u = fract( uFizz.z * ( mod( n, 3.0 ) + 1.0 ) + fract( n * 0.618 + side ) ), size = mix( 0.035, 0.075, fract( h * 7.3 ) ) * smoothstep( 0.0, 0.25, u ); vec2 c0 = vec2( ( h - 0.5 ) * 1.25 + 0.07 * sin( u * 12.57 + n ), mix( - 0.85, 0.6, u ) ) - s * 0.2; float d = length( e - c0 ) / max( size, 1e-3 );
+      shine += vec3( 1.0 ) * ( ( 1.0 - smoothstep( 0.55, 1.0, d ) ) * 0.25 + smoothstep( 0.55, 0.85, d ) * ( 1.0 - smoothstep( 0.85, 1.05, d ) ) * 0.5 ) * smoothstep( 1.0, 0.7, u ) * z * iris; }
+  }
   // wet light on the dome: a big window, a small one across from it, and a thin line where the lower lid holds the water
   vec2 h = e - vec2( - 0.36, 0.40 ) - s * 0.30 - J * 0.8; h = mat2( 0.93, - 0.36, 0.36, 0.93 ) * h; float a = 1.0 - smoothstep( 0.80, 1.0, length( h / vec2( 0.30, 0.22 ) ) ), b = 1.0 - smoothstep( 0.72, 1.0, length( ( e - vec2( 0.40, - 0.40 ) - s * 0.42 + J * 0.6 ) / vec2( 0.15, 0.12 ) ) );
   float rim = smoothstep( 0.62, 1.0, r ) * iris * smoothstep( - 0.2, 0.9, dot( normalize( e + 1e-4 ), normalize( vec2( 0.6, - 0.8 ) - s * 0.4 ) ) ); shine += vec3( 1.0 ) * ( a * 0.95 + b * 0.6 + rim * 0.22 ) * k; shine += mix( c, vec3( 1.0 ), 0.5 ) * 0.16 * k * iris * smoothstep( 0.30, 0.0, abs( length( ( e - s * 0.2 - J * 0.5 ) / vec2( 0.86, 0.9 ) ) - 0.72 ) ) * smoothstep( 0.0, 0.7, e.y );
@@ -44,7 +52,7 @@ vec3 jelly( vec2 q, vec3 p, vec3 up, vec4 I, float roof, float mask, inout vec3 
 vec4 eyeColour( vec3 p ) {
   vec2 q = ( p.xy - uEyeBox.xy ) / uEyeBox.zw; if ( uShut.w < 0.5 || q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0 ) return vec4( 0.0 );
   vec4 a = texture2D( tLids, vec2( q.x, 0.125 ) ), b = texture2D( tLids, vec2( q.x, 0.375 ) ), c = texture2D( tLids, vec2( q.x, 0.625 ) ); // lash top, lash foot, lower line, right eye? | shut, smile, sky, ground | fade, centre x, centre y, radius
-  float k = mix( uShut.x, uShut.y, step( 0.5, a.w ) ) * c.x; if ( k <= 0.001 && uJelly.z < 0.01 ) return vec4( 0.0 );
+  float k = mix( uShut.x, uShut.y, step( 0.5, a.w ) ) * c.x; if ( k <= 0.001 && uJelly.z + uJelly.w < 0.01 ) return vec4( 0.0 );
   vec2 u = ( q - c.yz ) * vec2( uEyeBox.z / uEyeBox.w, 1.0 ) / c.w; int o = a.w > 0.5 ? 6 : 0;
   float z = uFit[ o ] + uFit[ o + 1 ] * u.x + uFit[ o + 2 ] * u.y + uFit[ o + 3 ] * u.x * u.x + uFit[ o + 4 ] * u.x * u.y + uFit[ o + 5 ] * u.y * u.y, d = p.z - z;
   if ( d < - 6.0 * uOff || d > uOff && texture2D( tPlate, q ).a < 0.5 ) return vec4( 0.0 ); // the back of the head, or hair in front
@@ -55,7 +63,7 @@ vec4 eyeColour( vec3 p ) {
   eyeUp = normalize( vec3( - ( uFit[ o + 1 ] + 2.0 * uFit[ o + 3 ] * u.x + uFit[ o + 4 ] * u.y ) / rr, - ( uFit[ o + 2 ] + uFit[ o + 4 ] * u.x + 2.0 * uFit[ o + 5 ] * u.y ) / rr, 1.0 ) );
   // open eye, then the bare lids above and below, then the lash on the edge of the upper one
   float wet = 0.0; vec3 shine = vec3( 0.0 ), bare = texture2D( tBare, q ).rgb, col = texture2D( tPlate, q ).rgb;
-  if ( uJelly.z >= 0.01 ) { wet = smoothstep( 0.0, 3.0 * f, y - low ) * smoothstep( 0.0, 3.0 * f, L - y ) * smoothstep( 0.97, 1.0, c.x ) * texture2D( tPlate, q ).a * ( 1.0 - smoothstep( 0.55, 0.95, d / uOff ) ); vec4 I = a.w > 0.5 ? uIris[ 1 ] : uIris[ 0 ]; col = mix( col, jelly( q, p, eyeUp, I, a.y, wet, shine ), wet ); float line = exp( - pow( ( y - low ) / ( I.w * 0.055 ) - 1.6, 2.0 ) ); shine += line * 0.22 * uJelly.z * smoothstep( 1.0, 0.4, abs( q.x - I.x ) / ( I.z * 1.9 ) ); eyeShine = shine * wet; eyeSmooth = max( eyeSmooth, wet ); if ( k <= 0.001 ) return vec4( col, wet ); }
+  if ( uJelly.z + uJelly.w >= 0.01 ) { wet = smoothstep( 0.0, 3.0 * f, y - low ) * smoothstep( 0.0, 3.0 * f, L - y ) * smoothstep( 0.97, 1.0, c.x ) * texture2D( tPlate, q ).a * ( 1.0 - smoothstep( 0.55, 0.95, d / uOff ) ); vec4 I = a.w > 0.5 ? uIris[ 1 ] : uIris[ 0 ]; col = mix( col, jelly( q, p, eyeUp, I, a.y, wet, shine ), wet ); float line = exp( - pow( ( y - low ) / ( I.w * 0.055 ) - 1.6, 2.0 ) ); shine += line * 0.22 * uJelly.z * smoothstep( 1.0, 0.4, abs( q.x - I.x ) / ( I.z * 1.9 ) ); eyeShine = shine * wet; eyeSmooth = max( eyeSmooth, wet ); if ( k <= 0.001 ) return vec4( col, wet ); }
   float lid = smoothstep( L - f, L + f, y );
   col = mix( col, bare, max( lid, 1.0 - smoothstep( low - f, low + f, y ) ) ); vec4 lash = texture2D( tPlate, vec2( q.x, mix( a.y, a.x, clamp( ( y - L ) / max( 1e-5, top - L ), 0.0, 1.0 ) ) ) );
   vec4 ink = texture2D( tLids, vec2( q.x, 0.875 ) ); lash.rgb = mix( lash.rgb, tInk( ink.rgb ), ink.a ); // hidden by hair or glasses: a plain stroke in the lash colour
@@ -90,7 +98,7 @@ export class Eyes {
     const all = marks.flat(), xs = all.map( ( p ) => p[ 0 ] ), ys = all.map( ( p ) => p[ 1 ] ), w = Math.max( ...xs ) - Math.min( ...xs ), x0 = Math.min( ...xs ) - w * 0.2, tall = this.tall = Math.max( ...marks.map( ( m ) => m[ 2 ][ 1 ] - m[ 3 ][ 1 ] ) ), y0 = Math.min( ...ys ) - tall * 1.1, box = this.box = [ x0, y0, w * 1.4, Math.max( ...ys ) + tall * 1.5 - y0 ];
     const P = facePlate( renderer, avatar.parts.map( ( p ) => ( { geometry: p.sourceGeometry, map: p.map } ) ).filter( ( p ) => p.map ), box, 1024 ); this.off = w * 0.03; this.read( P );
     this.state = { value: new THREE.Vector4( 0, 0, 0, 1 ) }; this.lids = new THREE.DataTexture( Uint16Array.from( this.table, THREE.DataUtils.toHalfFloat ), P.W, 4, THREE.RGBAFormat, THREE.HalfFloatType ); this.lids.minFilter = this.lids.magFilter = THREE.LinearFilter; this.lids.needsUpdate = true;
-    this.uniforms = { tLids: { value: this.lids }, uEyeBox: { value: new THREE.Vector4( ...box ) }, uFit: { value: this.fits.flat() }, uOff: { value: this.off }, uShut: this.state, uIris: { value: this.eyes.map( ( e ) => new THREE.Vector4( ...e.iris ) ) }, uCam: { value: new THREE.Vector3( 0, 0, 9 ) }, uJelly: { value: new THREE.Vector4() }, uHeadTurn: { value: new THREE.Matrix3() } };
+    this.uniforms = { tLids: { value: this.lids }, uEyeBox: { value: new THREE.Vector4( ...box ) }, uFit: { value: this.fits.flat() }, uOff: { value: this.off }, uShut: this.state, uIris: { value: this.eyes.map( ( e ) => new THREE.Vector4( ...e.iris ) ) }, uCam: { value: new THREE.Vector3( 0, 0, 9 ) }, uJelly: { value: new THREE.Vector4() }, uFizz: { value: new THREE.Vector4() }, uHeadTurn: { value: new THREE.Matrix3() } };
     const holder = this.holder = avatar.head ?? avatar.root; avatar.root.updateMatrixWorld( true ); this.still = new THREE.Matrix4().extractRotation( new THREE.Matrix4().copy( avatar.root.matrixWorld ).invert().multiply( holder.matrixWorld ) ).invert(); this.plates = {}; this.first = new THREE.Matrix4().copy( avatar.root.parent?.matrixWorld ?? new THREE.Matrix4() ).invert().multiply( holder.matrixWorld ).invert(); this.jig = { x: 0, y: 0, vx: 0, vy: 0, t: null, at: null, v: null }; this.spot = new THREE.Vector3( ...[ 0, 1, 2 ].map( ( k ) => all.reduce( ( s, m ) => s + m[ k ], 0 ) / all.length ) );
     this.plate = ( name, part ) => { // one picture per look, with hair taken out
       if ( this.plates[ name ] ) return this.plates[ name ]; const src = name === 'original' ? P : facePlate( renderer, avatar.parts.map( ( p ) => ( { geometry: p.sourceGeometry, map: p.baked?.color ?? p.map } ) ).filter( ( p ) => p.map ), box, 1024 ), out = new Uint8Array( P.W * P.H * 4 ), skins = this.eyes.map( ( e ) => this.skin( src, e ) );
@@ -163,9 +171,10 @@ export class Eyes {
   /** left, right: 0 open … 1 shut; smile: 0 the lids meet at the bottom … 1 they meet in an arch */
   set( left, right = left, smile = 0 ) { this.state.value.set( left, right, smile, 1 ); }
   /** follows the head; call before drawing. camera, seconds, jelly 0 … 1: for the clear dome */
-  follow( camera, now = 0, jelly = 0 ) {
-    this.uniforms.uHeadTurn.value.setFromMatrix4( new THREE.Matrix4().extractRotation( this.holder.matrixWorld ).multiply( this.still ) ); const U = this.uniforms.uJelly.value; U.z = jelly; if ( ! jelly || ! camera ) return;
+  follow( camera, now = 0, jelly = 0, fizz = 0, period = 0 ) {
+    this.uniforms.uHeadTurn.value.setFromMatrix4( new THREE.Matrix4().extractRotation( this.holder.matrixWorld ).multiply( this.still ) ); const U = this.uniforms.uJelly.value; U.z = jelly; U.w = fizz; if ( ! ( jelly + fizz ) || ! camera ) return;
     const M = new THREE.Matrix4().multiplyMatrices( this.holder.matrixWorld, this.first ), G = this.jig, here = this.spot.clone().applyMatrix4( M ), size = this.eyes[ 0 ].iris[ 2 ] * this.box[ 2 ], back = M.clone().invert(); this.uniforms.uCam.value.setFromMatrixPosition( camera.matrixWorld ).applyMatrix4( back );
+    { const T = period || 60, turn = ( pace ) => { const n = Math.max( 1, Math.round( pace * T ) ); return ( now / T * n ) % 1; }; this.uniforms.uFizz.value.set( turn( 0.42 ) * 2 * Math.PI, turn( 0.27 ) * 2 * Math.PI, turn( 0.16 ), 0 ); } // whole turns in a loop, so that its end meets its start
     let dt = G.t === null ? 0 : now - G.t; if ( dt < 0 || dt > 0.3 ) { dt = 0; G.at = null; } // a jump in time: only the speed is measured anew
     if ( dt > 0 && G.at ) { const v = here.clone().sub( G.at ).divideScalar( dt ), dv = G.v ? v.clone().sub( G.v ) : null, pull = dv ? dv.clone().transformDirection( back ).multiplyScalar( dv.length() ) : null, w = 2 * Math.PI * 3.4; if ( pull ) { G.vx -= pull.x / size * 0.5; G.vy -= pull.y / size * 0.5; }
       for ( let n = Math.ceil( dt * 240 ), h = dt / n; n --; ) { G.vx += ( - w * w * G.x - 2 * 0.16 * w * G.vx ) * h; G.vy += ( - w * w * G.y - 2 * 0.16 * w * G.vy ) * h; G.x += G.vx * h; G.y += G.vy * h; } const m = Math.hypot( G.x, G.y ); if ( m > 0.5 ) { G.x *= 0.5 / m; G.y *= 0.5 / m; G.vx *= 0.7; G.vy *= 0.7; } G.v = v; }
