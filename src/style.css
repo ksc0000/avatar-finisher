@@ -32,3 +32,4 @@ input[type=color]{flex:none;width:46px;height:34px;padding:2px;border:1px solid 
 #live>*+*{margin-top:8px}#live>p{margin-bottom:0}#live small{display:block}#micLevel{display:block;width:100%;height:14px;opacity:.45}#micLevel.on{opacity:1}
 #viewNote{display:none}.view body{display:block;background:transparent}.view,.view #stage{background:transparent}.view #stage{width:100vw;height:100vh}.view #c{width:100vw;height:100vh;border-radius:0}.view :is(#panel,#msg,#empty,#dots,#eyeDots,#busy){display:none!important}
 .view #viewNote:not(:empty){display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:8px 16px;border-radius:8px;background:var(--ink);color:#fff;white-space:nowrap}
+#wigFrom{display:block;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

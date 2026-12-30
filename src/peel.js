@@ -10,7 +10,7 @@ const middle = ( L ) => L.sort( ( a, b ) => a - b )[ L.length >> 1 ];
 /** marks: the eight points around the eyes (rest space). -> { keep: [ Uint8Array per part ], skin, hair, eyes } */
 export function peel( avatar, marks ) {
   const head = avatar.head, eyeY = marks.reduce( ( s, m ) => s + m[ 1 ], 0 ) / 8, xs = marks.map( ( m ) => m[ 0 ] ), left = Math.min( ...xs ), right = Math.max( ...xs ), cx = ( left + right ) / 2, span = right - left, front = Math.max( ...marks.map( ( m ) => m[ 2 ] ) ), tall = Math.max( ...marks.map( ( m ) => m[ 1 ] ) ) - Math.min( ...marks.map( ( m ) => m[ 1 ] ) );
-  const under = new Set(); head.traverse( ( o ) => under.add( o ) ); const out = { keep: [], like: [], pale: [], eyeY, span, cx, front, tall }, tris = [], cheek = [ [], [], [] ], back = [];
+  const under = new Set(); head.traverse( ( o ) => under.add( o ) ); const out = { marks, keep: [], like: [], pale: [], eyeY, span, cx, front, tall }, tris = [], cheek = [ [], [], [] ], back = [];
   for ( const p of avatar.parts ) {
     const g = p.sourceGeometry, R = g.attributes.aRest, I = g.attributes.skinIndex, W = g.attributes.skinWeight, uv = g.attributes.uv, ix = g.index.array, B = p.mesh.skeleton.bones, n = ix.length / 3, at = pixels( p.map ), T = { n, ix, R, mine: new Uint8Array( n ), hand: new Uint8Array( n ), col: new Array( n ), mid: new Float32Array( n * 3 ) }; tris.push( T );
     for ( let t = 0; t < n; t ++ ) {

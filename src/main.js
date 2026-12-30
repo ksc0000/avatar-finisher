@@ -17,7 +17,7 @@ import { setupFace } from './face.js';
 import { setupLive, setupView } from './live.js';
 import { peel } from './peel.js';
 import { addHairBones } from './strands.js';
-import { FRINGES, STYLES, wearWig } from './wig.js';
+import { takeHair, wearHair } from './wig.js';
 import { Skirt, SKIRT, FABRIC, canWear, grams } from './skirt.js';
 
 const VIEW = new URLSearchParams( location.search ).has( 'view' ); // the transparent page for streaming software
@@ -125,7 +125,7 @@ async function open( file ) {
   if ( ! file ) return; const mine = ++ chosen; while ( busy ) { await new Promise( ( r ) => setTimeout( r, 100 ) ); if ( mine !== chosen ) return; } if ( ! /\.(glb|gltf|vrm)$/i.test( file.name ) ) return say( 'GLBファイルを選んでください。' );
   say( '読み込み中…' ); busy = true; await new Promise( ( r ) => setTimeout( r, 30 ) );
   try {
-    const next = await Avatar.parse( await file.arrayBuffer(), renderer ); sways.on = false; plainFile = null; wig.style = ''; wig.on = false; $( 'hairMsg' ).textContent = $( 'wigMsg' ).textContent = '';
+    const next = await Avatar.parse( await file.arrayBuffer(), renderer ); sways.on = false; plainFile = null; after = null; if ( lending ) { lending.avatar.dispose(); lending = null; $( 'body' ).classList.remove( 'marking' ); } wig.on = false; $( 'hairMsg' ).textContent = $( 'wigMsg' ).textContent = '';
     await moving; skirt?.dispose(); skirt = null; wear.on = false; talk.opened(); face.opened(); avatar?.dispose(); avatar = next; avatar.speech = talk.apply; stage.turntable.add( avatar.root ); fileName = file.name.replace( /\.\w+$/, '' ); feetByClip = {}; time = spin = 0; state.before = false; state.crop = 'all'; avatar.setLook( state.look ); points = null; talk.opened(); resetView();
     $( 'empty' ).hidden = true; $( 'body' ).disabled = false; $( 'name' ).textContent = file.name; say();
     const notes = ! avatar.bones.length ? [ 'bones' ] : [ ...( avatar.clips.length ? [] : [ 'clips' ] ), ...( avatar.feet.found ? [] : [ 'feet' ] ) ];
@@ -134,31 +134,46 @@ async function open( file ) {
   } catch ( e ) { console.warn( e ); say( why( e ) ); } finally { busy = false; dirty = true; }
 }
 // ---------- bones for hair that has none
-let after = null; // set while the eyes are being marked for the hair: the motion to go back to
+let after = null; // set while the eyes are being marked for the hair: { clip: the motion to go back to, go: what comes next }
 const HAIR = { SAME_COLOUR: '髪と肌の色が近く、見分けられませんでした。このモデルの髪には骨を入れられません。', NO_STRANDS: '頭から離れて垂れている髪が見つかりませんでした。', NOT_GLB: 'GLB形式のファイルを開いたときだけ使えます。', PACKED: '圧縮されたGLBのため、骨を入れられません。' };
 async function swap( bytes ) { // the same character from other bytes: everything that was set stays
-  const next = await Avatar.parse( bytes, renderer ), clip = avatar.clip?.name, eyes = face.held(), mouth = talk.held(); await moving; skirt?.dispose(); skirt = null; talk.opened(); face.opened(); avatar.dispose();
+  const next = await Avatar.parse( bytes, renderer, avatar ), clip = avatar.clip?.name, eyes = face.held(), mouth = talk.held(); await moving; skirt?.dispose(); skirt = null; talk.opened(); face.opened(); avatar.dispose();
   avatar = next; avatar.speech = talk.apply; stage.turntable.add( avatar.root ); avatar.setLook( state.look ); avatar.setClip( clip ); talk.opened(); talk.back( mouth ); face.back( eyes ); points = null; held = - 1; clipList();
 }
-const wig = { style: '', fringe: 'soft', color: '#7fb8e6', tie: '#d94a5a', long: 100 };
-let want = 'bones';
-async function grow( kind = want ) { // 'bones' for the hair that is there, a 'wig' instead of it, or 'back' to the opened file
-  while ( busy ) await new Promise( ( r ) => setTimeout( r, 50 ) ); const note = $( kind === 'wig' || wig.on ? 'wigMsg' : 'hairMsg' ), was = wig.on; busy = true; $( 'body' ).disabled = true; $( 'hairMsg' ).textContent = $( 'wigMsg' ).textContent = ''; say( kind === 'back' ? '元の髪に戻しています…' : kind === 'wig' ? '髪型を変えています…' : '髪に骨を入れています…' ); await new Promise( ( r ) => setTimeout( r, 30 ) ); let fresh = null;
+const wig = { on: false, taken: null, from: '', hex: null, long: 100, size: 100 }; // the hair of another character: taken: what takeHair() gave, hex: null for the colour it came with
+let lending = null; // while the eyes of the other character are marked: everything of the one who gets the hair
+const LEND = { NOT_GLB: HAIR.NOT_GLB, PACKED: '圧縮されたGLBのため、髪型を変えられません。', NO_NODE: '頭の骨が見つからないため、髪型を変えられません。', NO_HAIR: '髪を見分けられませんでした。髪と肌の色が近いキャラの髪は、もらえないことがあります。', NO_HEAD: 'このキャラには頭の骨がないため、髪をもらえません。' };
+async function grow( kind ) { // 'bones' for the hair that is there, a 'wig' instead of it, or 'back' to the opened file
+  while ( busy ) await new Promise( ( r ) => setTimeout( r, 50 ) ); const note = $( kind === 'wig' || wig.on ? 'wigMsg' : 'hairMsg' ), was = wig.on; busy = true; $( 'body' ).disabled = true; $( 'hairMsg' ).textContent = $( 'wigMsg' ).textContent = ''; say( kind === 'back' ? '元の髪に戻しています…' : kind === 'wig' ? '髪をかぶせています…' : '髪に骨を入れています…' ); await new Promise( ( r ) => setTimeout( r, 30 ) ); let fresh = null;
   try {
-    if ( kind === 'back' ) { sways.on = false; await swap( plainFile ); plainFile = null; wig.style = ''; wig.on = false; } else {
-      const file = plainFile ?? avatar.source.buffer; fresh = await Avatar.parse( file, renderer ); fresh.atRest(); const bare = peel( fresh, face.held().marks );
-      if ( kind === 'wig' ) { const s = STYLES[ wig.style ], k = wig.long / 100; await swap( ( await wearWig( fresh, bare, { ...s, long: s.long * k, side: s.side * k, fringe: wig.fringe }, wig.color, wig.tie ) ).buffer ); wig.on = true; }
-      else { const r = addHairBones( fresh, bare ); await swap( r.bytes.buffer ); $( 'hairMsg' ).textContent = `髪の束${ r.chains }本に骨を入れました。`; } if ( kind !== 'wig' || ! was ) sways.on = true; plainFile = file;
+    if ( kind === 'back' ) { sways.on = false; await swap( plainFile ); plainFile = null; wig.on = false; } else {
+      const file = plainFile ?? avatar.source.buffer; fresh = await Avatar.parse( file, renderer, avatar ); fresh.atRest(); const bare = peel( fresh, face.held().marks );
+      if ( kind === 'wig' ) { const r = await wearHair( renderer, fresh, bare, wig.taken, { hex: wig.hex, long: wig.long / 100, size: wig.size / 100 } ); await swap( r.bytes.buffer ); wig.on = true; if ( ! was ) sways.on = r.chains > 0; }
+      else { const r = addHairBones( fresh, bare ); await swap( r.bytes.buffer ); $( 'hairMsg' ).textContent = `髪の束${ r.chains }本に骨を入れました。`; sways.on = true; } plainFile = file;
     } say();
-  } catch ( e ) { console.warn( e ); say(); if ( kind === 'wig' && ! was ) wig.style = ''; note.textContent = ( kind === 'wig' ? WIG : HAIR )[ e.message ] ?? ( kind === 'wig' ? '髪型を変えられませんでした。目の位置を直すと、うまくいくことがあります。' : '髪に骨を入れられませんでした。目の位置を直すと、うまくいくことがあります。' ); } finally { fresh?.dispose(); $( 'body' ).disabled = false; busy = false; swing(); refresh(); } if ( wear.on ) await dress( false );
+  } catch ( e ) { console.warn( e ); say(); note.textContent = ( kind === 'wig' ? LEND : HAIR )[ e.message ] ?? ( kind === 'wig' ? '髪型を変えられませんでした。目の位置を直すと、うまくいくことがあります。' : '髪に骨を入れられませんでした。目の位置を直すと、うまくいくことがあります。' ); } finally { fresh?.dispose(); $( 'body' ).disabled = false; busy = false; swing(); refresh(); } if ( wear.on ) await dress( false );
 }
-const WIG = { NOT_GLB: HAIR.NOT_GLB, PACKED: '圧縮されたGLBのため、髪型を変えられません。', NO_NODE: '頭の骨が見つからないため、髪型を変えられません。' };
-function ask( kind ) { want = kind; if ( face.held().marks ) return grow(); after = avatar.clip?.name ?? STAND; say( '髪と顔を見分けるため、先に目の位置を決めます。' ); face.edit(); }
-const pick = ( id, list, on ) => { $( id ).replaceChildren( ...Object.entries( list ).map( ( [ v, t ] ) => { const b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: t.name ?? t } ); b.dataset.v = v; b.onclick = () => on( v ); return b; } ) ); };
-pick( 'wigStyle', STYLES, ( v ) => { wig.style = v; ask( 'wig' ); } ); pick( 'wigFringe', FRINGES, ( v ) => { wig.fringe = v; ask( 'wig' ); } );
-for ( const [ id, k ] of [ [ 'wigColor', 'color' ], [ 'wigTie', 'tie' ], [ 'wigLong', 'long' ] ] ) $( id ).onchange = ( e ) => { wig[ k ] = k === 'long' ? + e.target.value : e.target.value; ask( 'wig' ); };
+/** first the eyes, if they are not marked yet, then go() */
+function ask( go ) { if ( face.held().marks ) return go(); after = { clip: avatar.clip?.name ?? STAND, go }; say( '髪と顔を見分けるため、先に目の位置を決めます。' ); face.edit(); }
+function onStage( next ) { stage.turntable.remove( avatar.root ); avatar = next; avatar.speech = talk.apply; stage.turntable.add( avatar.root ); avatar.setLook( state.look ); points = null; held = - 1; }
+async function borrow( file ) { // the other character comes on stage, only to have its eyes marked
+  if ( ! file ) return; while ( busy ) await new Promise( ( r ) => setTimeout( r, 50 ) ); $( 'wigMsg' ).textContent = ''; if ( ! /\.(glb|gltf|vrm)$/i.test( file.name ) ) { $( 'wigMsg' ).textContent = 'GLBファイルを選んでください。'; return; }
+  live.stop(); say( '髪をもらうキャラを読み込んでいます…' ); busy = true; $( 'body' ).disabled = true; const mine = chosen; await new Promise( ( r ) => setTimeout( r, 30 ) ); let donor = null;
+  try { donor = await Avatar.parse( await file.arrayBuffer(), renderer ); if ( ! donor.head || ! donor.face.w ) throw new Error( 'NO_HEAD' ); if ( mine !== chosen ) throw new Error( 'LATE' ); await moving; skirt?.dispose(); skirt = null; }
+  catch ( e ) { console.warn( e ); donor?.dispose(); say(); if ( e.message !== 'LATE' ) $( 'wigMsg' ).textContent = LEND[ e.message ] ?? why( e ); return; } finally { $( 'body' ).disabled = false; busy = false; }
+  lending = { avatar, clip: avatar.clip?.name ?? STAND, eyes: face.held(), mouth: talk.held(), name: $( 'name' ).textContent, crop: state.crop, skirt: wear.on, file: file.name.replace( /\.\w+$/, '' ) }; wear.on = false; talk.opened(); face.opened(); onStage( donor ); $( 'name' ).textContent = `髪をもらうキャラ：${ file.name }`; say( 'このキャラの髪をもらいます。このキャラの目の位置を決めてください。' ); await face.edit();
+}
+async function giveBack() { // the marks are set, or given up: the first character returns, with the hair if there is any
+  const L = lending, donor = avatar, marks = face.held().marks; lending = null; let taken = null, wrong = '';
+  if ( marks ) try { donor.atRest(); taken = takeHair( donor, peel( donor, marks ) ); } catch ( e ) { console.warn( e ); wrong = LEND[ e.message ] ?? '髪を取り出せませんでした。目の位置を直すと、うまくいくことがあります。'; }
+  talk.opened(); face.opened(); onStage( L.avatar ); donor.dispose(); talk.back( L.mouth ); face.back( L.eyes ); $( 'name' ).textContent = L.name; state.crop = L.crop; wear.on = L.skirt; $( 'body' ).classList.remove( 'marking' ); resetView(); setClip( L.clip ); clipList(); say(); $( 'wigMsg' ).textContent = wrong;
+  if ( ! taken ) { refresh(); if ( wear.on ) await dress( false ); return; } Object.assign( wig, { taken, from: L.file, hex: null, long: 100, size: 100 } ); await grow( 'wig' ); $( 'wigBox' ).scrollIntoView( { block: 'nearest' } );
+}
+$( 'wigFile' ).onchange = ( e ) => { const f = e.target.files[ 0 ]; e.target.value = ''; if ( f ) borrow( f ); }; $( 'wigPick' ).onclick = () => ask( () => $( 'wigFile' ).click() );
+$( 'wigColor' ).onchange = ( e ) => { wig.hex = e.target.value; grow( 'wig' ); }; $( 'wigPlain' ).onclick = () => { wig.hex = null; grow( 'wig' ); };
+for ( const [ id, k ] of [ [ 'wigLong', 'long' ], [ 'wigSize', 'size' ] ] ) $( id ).onchange = ( e ) => { wig[ k ] = + e.target.value; grow( 'wig' ); };
 $( 'wigOff' ).onclick = () => grow( 'back' );
-$( 'hairGrow' ).onclick = () => ask( 'bones' ); $( 'hairBack' ).onclick = () => grow( 'back' );
+$( 'hairGrow' ).onclick = () => ask( () => grow( 'bones' ) ); $( 'hairBack' ).onclick = () => grow( 'back' );
 const STAND = '\u0000stand'; // a value no clip can have: no clip at all, just standing and breathing
 function clipList() { $( 'clip' ).replaceChildren( ...avatar.clips.map( ( c ) => new Option( clipName( c.name ), c.name ) ), ...( ! avatar.clips.length ? [ new Option( '待機', STAND ) ] : talk.mouth || face.eyes ? [ new Option( '立って話す', STAND ) ] : [] ) ); $( 'clip' ).value = avatar.clip?.name ?? STAND; }
 function setClip( v ) { avatar.setClip( v === STAND ? undefined : v ); time = 0; state.before = false; $( 'loops' ).value = ''; points = null; clipList(); refresh(); }
@@ -197,7 +212,7 @@ const near = {
 }, talk = setupTalk( near );
 const face = setupFace( {
   ...near, voiced: () => talk.on, clock: () => talk.now, span: () => span(), renderer, look: () => state.look, step: () => 1 / hold(), begin() { talk.stop(); return near.begin( 'eyeBox' ); },
-  async end( first ) { const go = after; after = null; await near.end( first ); if ( go === null ) return; state.crop = 'all'; setClip( go ); if ( face.held().marks ) await grow(); else { if ( ! wig.on ) wig.style = ''; refresh(); } },
+  async end( first ) { if ( lending ) return giveBack(); const then = after; after = null; await near.end( first ); if ( ! then ) return; state.crop = 'all'; setClip( then.clip ); if ( face.held().marks ) await then.go(); else refresh(); },
 } );
 // ---------- moving with the microphone
 let shown = {}; const live = talk.live = VIEW ? setupView( {
@@ -225,7 +240,7 @@ function refresh() { // settings -> character and panel
     const n = $( 'loops' ).value, D = avatar.loopSeconds; $( 'loopsLine' ).hidden = talk.on; $( 'talkOut' ).hidden = ! talk.on; if ( talk.on ) $( 'talkOut' ).textContent = `声つきの動画になります（約${ talk.span.toFixed( 1 ) }秒）`; $( 'loops' ).replaceChildren( ...[ 1, 2, 3, 4, 6, 8, 12 ].filter( ( k ) => k === 1 || k * D <= 30 ).map( ( k ) => new Option( `${ k }回（約${ ( plan( k ).frames / plan( k ).fps ).toFixed( 1 ) }秒）`, k ) ) );
     $( 'loops' ).value = n || [ 1, 2, 3, 4 ].find( ( k ) => k * D >= 3.9 ) || 4; if ( ! $( 'loops' ).value ) $( 'loops' ).selectedIndex = 0;
   }
-  face.show(); live.show(); if ( avatar ) { avatar.sway.free = talk.on || live.on; const s = avatar.sway, can = !! avatar.head && avatar.face.w > 0; $( 'swayYes' ).hidden = ! s.found; $( 'hairGrow' ).hidden = ! can || !! plainFile || s.chains.some( ( c ) => c.hair ); $( 'hairBack' ).hidden = ! plainFile || !! wig.on; $( 'wigBox' ).hidden = ! can; $( 'wig' ).hidden = ! wig.on; $( 'wigHint' ).hidden = !! wig.on; $( 'wigTieBox' ).hidden = ! STYLES[ wig.style ]?.tails; for ( const [ id, v ] of [ [ 'wigStyle', wig.style ], [ 'wigFringe', wig.fringe ] ] ) for ( const b of $( id ).children ) b.setAttribute( 'aria-pressed', b.dataset.v === v ); $( 'wigColor' ).value = wig.color; $( 'wigTie' ).value = wig.tie; $( 'wigLong' ).value = wig.long; $( 'swayNone' ).hidden = s.found || can; $( 'hairHint' ).hidden = $( 'hairGrow' ).hidden; } $( 'swayOn' ).checked = sways.on; $( 'sway' ).hidden = ! sways.on; for ( const k in swayUI ) swayUI[ k ].put( sways[ k ] ); $( 'swayDir' ).value = sways.from; if ( avatar ) $( 'skirtBox' ).hidden = ! ( avatar.wears ??= canWear( avatar ) ); $( 'skirtOn' ).checked = wear.on; $( 'skirt' ).hidden = ! wear.on; for ( const k in wearUI ) wearUI[ k ].put( wear[ k ] ); $( 'skirtColor' ).value = wear.color; $( 'windDir' ).value = wear.dir; $( 'skirtSeg' ).value = wear.seg; $( 'skirtArms' ).checked = wear.arms;
+  face.show(); live.show(); if ( avatar ) { avatar.sway.free = talk.on || live.on; const s = avatar.sway, can = !! avatar.head && avatar.face.w > 0; $( 'swayYes' ).hidden = ! s.found; $( 'hairGrow' ).hidden = ! can || !! plainFile || s.chains.some( ( c ) => c.hair ); $( 'hairBack' ).hidden = ! plainFile || !! wig.on; $( 'wigBox' ).hidden = ! can; $( 'wig' ).hidden = ! wig.on; $( 'wigHint' ).hidden = !! wig.on; $( 'wigFrom' ).textContent = `「${ wig.from }」の髪`; $( 'wigPick' ).textContent = wig.on ? '別のキャラの髪にする' : '髪をもらうキャラを選ぶ'; if ( wig.taken ) $( 'wigColor' ).value = wig.hex ?? wig.taken.hex; $( 'wigPlain' ).disabled = ! wig.hex; $( 'wigLong' ).value = wig.long; $( 'wigSize' ).value = wig.size; $( 'swayNone' ).hidden = s.found || can; $( 'hairHint' ).hidden = $( 'hairGrow' ).hidden; } $( 'swayOn' ).checked = sways.on; $( 'sway' ).hidden = ! sways.on; for ( const k in swayUI ) swayUI[ k ].put( sways[ k ] ); $( 'swayDir' ).value = sways.from; if ( avatar ) $( 'skirtBox' ).hidden = ! ( avatar.wears ??= canWear( avatar ) ); $( 'skirtOn' ).checked = wear.on; $( 'skirt' ).hidden = ! wear.on; for ( const k in wearUI ) wearUI[ k ].put( wear[ k ] ); $( 'skirtColor' ).value = wear.color; $( 'windDir' ).value = wear.dir; $( 'skirtSeg' ).value = wear.seg; $( 'skirtArms' ).checked = wear.arms;
   press( 'skirtColors', wear.color ); press( 'fabric', Object.keys( FABRIC ).find( ( k ) => Object.entries( FABRIC[ k ][ 1 ] ).every( ( [ p, v ] ) => wear[ p ] === v ) ) );
   press( 'compare', ! avatar || ! feet().on ? '' : state.before ? 'before' : 'after' ); press( 'look', state.look ); press( 'shape', state.shape ); press( 'crop', state.crop ); press( 'bg', state.bg ); press( 'colors', state.color ); $( 'plain' ).hidden = state.bg !== 'plain'; $( 'dofLine' ).hidden = state.bg === 'plain'; $( 'color' ).value = state.color; $( 'fitOn' ).checked = state.auto; sizeUI.put( state.size * 100 ); sizeUI.l.hidden = ! state.auto;
   $( 'claySliders' ).hidden = state.look !== 'clay'; $( 'hold' ).value = hold(); $( 'play' ).textContent = state.play ? '停止' : '再生'; dirty = true;

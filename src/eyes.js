@@ -96,12 +96,12 @@ export class Eyes {
   constructor( avatar, renderer, marks ) {
     this.avatar = avatar; this.marks = marks = [ ...marks ].sort( ( a, b ) => a[ 0 ][ 0 ] - b[ 0 ][ 0 ] ); this.done = [];
     const all = marks.flat(), xs = all.map( ( p ) => p[ 0 ] ), ys = all.map( ( p ) => p[ 1 ] ), w = Math.max( ...xs ) - Math.min( ...xs ), x0 = Math.min( ...xs ) - w * 0.2, tall = this.tall = Math.max( ...marks.map( ( m ) => m[ 2 ][ 1 ] - m[ 3 ][ 1 ] ) ), y0 = Math.min( ...ys ) - tall * 1.1, box = this.box = [ x0, y0, w * 1.4, Math.max( ...ys ) + tall * 1.5 - y0 ];
-    const P = facePlate( renderer, avatar.parts.map( ( p ) => ( { geometry: p.sourceGeometry, map: p.map } ) ).filter( ( p ) => p.map ), box, 1024 ); this.off = w * 0.03; this.read( P );
+    const P = facePlate( renderer, avatar.parts.filter( ( p ) => ! p.hair ).map( ( p ) => ( { geometry: p.sourceGeometry, map: p.map } ) ).filter( ( p ) => p.map ), box, 1024 ); this.off = w * 0.03; this.read( P );
     this.state = { value: new THREE.Vector4( 0, 0, 0, 1 ) }; this.lids = new THREE.DataTexture( Uint16Array.from( this.table, THREE.DataUtils.toHalfFloat ), P.W, 4, THREE.RGBAFormat, THREE.HalfFloatType ); this.lids.minFilter = this.lids.magFilter = THREE.LinearFilter; this.lids.needsUpdate = true;
     this.uniforms = { tLids: { value: this.lids }, uEyeBox: { value: new THREE.Vector4( ...box ) }, uFit: { value: this.fits.flat() }, uOff: { value: this.off }, uShut: this.state, uIris: { value: this.eyes.map( ( e ) => new THREE.Vector4( ...e.iris ) ) }, uCam: { value: new THREE.Vector3( 0, 0, 9 ) }, uJelly: { value: new THREE.Vector4() }, uFizz: { value: new THREE.Vector4() }, uHeadTurn: { value: new THREE.Matrix3() } };
     const holder = this.holder = avatar.head ?? avatar.root; avatar.root.updateMatrixWorld( true ); this.still = new THREE.Matrix4().extractRotation( new THREE.Matrix4().copy( avatar.root.matrixWorld ).invert().multiply( holder.matrixWorld ) ).invert(); this.plates = {}; this.first = new THREE.Matrix4().copy( avatar.root.parent?.matrixWorld ?? new THREE.Matrix4() ).invert().multiply( holder.matrixWorld ).invert(); this.jig = { x: 0, y: 0, vx: 0, vy: 0, t: null, at: null, v: null }; this.spot = new THREE.Vector3( ...[ 0, 1, 2 ].map( ( k ) => all.reduce( ( s, m ) => s + m[ k ], 0 ) / all.length ) );
     this.plate = ( name, part ) => { // one picture per look, with hair taken out
-      if ( this.plates[ name ] ) return this.plates[ name ]; const src = name === 'original' ? P : facePlate( renderer, avatar.parts.map( ( p ) => ( { geometry: p.sourceGeometry, map: p.baked?.color ?? p.map } ) ).filter( ( p ) => p.map ), box, 1024 ), out = new Uint8Array( P.W * P.H * 4 ), skins = this.eyes.map( ( e ) => this.skin( src, e ) );
+      if ( this.plates[ name ] ) return this.plates[ name ]; const src = name === 'original' ? P : facePlate( renderer, avatar.parts.filter( ( p ) => ! p.hair ).map( ( p ) => ( { geometry: p.sourceGeometry, map: p.baked?.color ?? p.map } ) ).filter( ( p ) => p.map ), box, 1024 ), out = new Uint8Array( P.W * P.H * 4 ), skins = this.eyes.map( ( e ) => this.skin( src, e ) );
       for ( let i = 0; i < P.W * P.H; i ++ ) { const hair = this.hair[ i ], s = skins[ i % P.W > this.split ? 1 : 0 ]; for ( let c = 0; c < 3; c ++ ) out[ i * 4 + c ] = 255 * clamp( hair ? s[ c ] : src.data[ i * 4 + c ], 0, 1 ); out[ i * 4 + 3 ] = hair ? 0 : 255; }
       const make = ( data ) => { const t = new THREE.DataTexture( data, P.W, P.H ); t.colorSpace = name === 'original' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return { value: t }; };
       return this.plates[ name ] = { tPlate: make( out ), tBare: make( bareFace( out, P.W, P.H, this.gone ) ) };
@@ -158,7 +158,7 @@ export class Eyes {
   }
   /** adds the lids to the materials in use; safe to call again */
   wear( look ) {
-    for ( const p of this.avatar.parts ) {
+    for ( const p of this.avatar.parts ) if ( ! p.hair ) { // hair from another character may touch the face: no lid on it
       const m = p.mats?.[ look ]; if ( ! m || ! p.map || this.done.some( ( d ) => d.m === m ) ) continue; const before = m.onBeforeCompile, key = m.customProgramCacheKey, plate = this.plate( look, p ), clay = look !== 'original';
       m.onBeforeCompile = ( sh, r ) => {
         before.call( m, sh, r ); Object.assign( sh.uniforms, this.uniforms, plate, { uInkGamma: { value: clay ? 1 : 2.2 } } ); sh.vertexShader = ( clay ? sh.vertexShader.replace( '#include <common>', '#include <common>\nvarying vec3 vEye;' ) : sh.vertexShader.replace( ...VERT ) ).replace( ...VERT2 );

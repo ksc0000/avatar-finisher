@@ -42,14 +42,15 @@
       </div></div>
     </section>
     <section id="wigBox"><h2>髪型を変える（試作）</h2>
-      <div class="seg three" id="wigStyle" role="group" aria-label="髪型"></div>
+      <button type="button" class="wide" id="wigPick">髪をもらうキャラを選ぶ</button><input type="file" id="wigFile" accept=".glb,.gltf,.vrm" hidden>
+      <small id="wigHint">別のキャラのGLBを選ぶと、その髪を帽子や飾りごと写し取って、このキャラにかぶせます。もとのファイルは変わりません。髪と顔を見分けるため、両方のキャラで目の位置を8か所ずつクリックします。</small>
       <div id="wig" hidden>
-        <span>前髪</span><div class="seg" id="wigFringe" role="group" aria-label="前髪"></div>
-        <div class="line"><label>髪の色<input type="color" id="wigColor"></label><label id="wigTieBox">髪ゴムの色<input type="color" id="wigTie"></label></div>
-        <label>長さ<input type="range" id="wigLong" min="40" max="160" step="10"></label>
+        <span id="wigFrom"></span>
+        <div class="line"><label>髪の色<input type="color" id="wigColor"></label><button type="button" id="wigPlain">もらった色</button></div>
+        <label>長さ<input type="range" id="wigLong" min="40" max="200" step="10"></label>
+        <label>大きさ<input type="range" id="wigSize" min="85" max="125" step="5"></label>
         <button type="button" class="wide" id="wigOff">元の髪に戻す</button>
       </div>
-      <small id="wigHint">元の髪を外して、新しい髪をかぶせます。目の位置が決まっていないときは、先に8か所のクリックが必要です。帽子や頭の飾りも外れます。</small>
       <p id="wigMsg" role="status"></p>
     </section>
     <section id="skirtBox"><h2>スカート（試作）</h2>

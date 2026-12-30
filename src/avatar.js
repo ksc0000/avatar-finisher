@@ -14,9 +14,9 @@ const loader = new GLTFLoader().setMeshoptDecoder( MeshoptDecoder )
   .setDRACOLoader( new DRACOLoader().setDecoderPath( new URL( '../vendor/three/examples/jsm/libs/draco/gltf/', import.meta.url ).href ) );
 
 export class Avatar {
-  static async parse( buffer, renderer ) { const gltf = await loader.parseAsync( buffer, '' ), a = new Avatar( gltf, renderer ); a.source = { buffer, animations: gltf.animations, associations: gltf.parser.associations }; return a; } // source: for writing the fixed GLB
+  static async parse( buffer, renderer, like = null ) { const gltf = await loader.parseAsync( buffer, '' ), a = new Avatar( gltf, renderer, like ); a.source = { buffer, animations: gltf.animations, associations: gltf.parser.associations }; return a; } // source: for writing the fixed GLB
 
-  constructor( gltf, renderer ) {
+  constructor( gltf, renderer, like = null ) {
     this.root = new THREE.Group(); this.root.add( gltf.scene );
     this.clips = gltf.animations.filter( ( c ) => c.duration > 0.05 ); this.mixer = new THREE.AnimationMixer( gltf.scene );
     const meshes = []; this.bones = [];
@@ -29,8 +29,8 @@ export class Avatar {
     const box = new THREE.Box3(), v = new THREE.Vector3();
     for ( const m of meshes ) for ( let i = 0, n = m.geometry.attributes.position.count; i < n; i += 3 ) box.expandByPoint( m.getVertexPosition( i, v ).applyMatrix4( m.matrixWorld ) );
     const size = box.getSize( new THREE.Vector3() ), c = box.getCenter( new THREE.Vector3() ), s = HEIGHT / Math.max( size.y, size.x * 0.6, size.z * 0.6, 1e-6 );
-    this.root.scale.setScalar( s ); this.root.position.set( - c.x * s, - box.min.y * s, - c.z * s ); this.base = this.root.position.clone();
-    this.root.updateMatrixWorld( true ); update(); this.height = size.y * s;
+    if ( like ) { this.root.scale.copy( like.root.scale ); this.root.position.copy( like.base ); } else { this.root.scale.setScalar( s ); this.root.position.set( - c.x * s, - box.min.y * s, - c.z * s ); } this.base = this.root.position.clone(); // like: the same character before a change, so that marks on it stay where they are
+    this.root.updateMatrixWorld( true ); update(); this.height = like?.height ?? size.y * s;
 
     const find = ( re ) => this.bones.find( ( b ) => re.test( b.name ) );
     this.head = find( /head$/i ) || find( /head/i ); this.hips = find( /hips|pelvis/i ) || this.bones[ 0 ] || null;
@@ -43,7 +43,7 @@ export class Avatar {
       mesh.geometry.setAttribute( 'aRest', new THREE.BufferAttribute( rest, 3 ) ); const low = []; for ( let i = 0; i < rest.length / 3; i += 2 ) if ( rest[ i * 3 + 1 ] < HEIGHT * 0.12 ) low.push( i );
       this.feet.addSkin( mesh, mesh.geometry, rest ); this.feet.addSkin( mesh, geometry, geometry.attributes.aRest.array );
       mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
-      return { mesh, source, sourceGeometry: mesh.geometry, geometry, objPerWorld, map: source.map || null, low, face: this.face };
+      return { mesh, source, sourceGeometry: mesh.geometry, geometry, objPerWorld, map: source.map || null, low, face: this.face, hair: /^Borrowed hair/.test( source.name ) };
     } );
     this.feet.findTilt(); bakeAvatar( renderer, this.parts, this.face );
     this.restHips = this.hips ? this.hips.getWorldPosition( new THREE.Vector3() ) : null;

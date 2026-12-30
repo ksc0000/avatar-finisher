@@ -64,7 +64,7 @@ export class Mouth {
       this.yc = ( this.yc + this.lower( this.cx ) ) / 2;
     }
     this.front = Math.min( a[ 2 ], b[ 2 ] ) - 0.9 * hw; this.open = this.wide = 0; this.size = 1; this.skins = [];
-    for ( const p of avatar.parts ) for ( const g of new Set( [ p.sourceGeometry, p.geometry ] ) ) { const s = this.prepare( p.mesh, g ); if ( s ) { s.puffy = g !== p.sourceGeometry; this.skins.push( s ); } } // puffy: the clay look swells a few millimetres
+    for ( const p of avatar.parts ) if ( ! p.hair ) for ( const g of new Set( [ p.sourceGeometry, p.geometry ] ) ) { const s = this.prepare( p.mesh, g ); if ( s ) { s.puffy = g !== p.sourceGeometry; this.skins.push( s ); } } // puffy: the clay look swells a few millimetres
     if ( ! this.skins.length ) { this.dispose(); throw new Error( 'NO_SKIN' ); }
     if ( ! shape.open ) this.inside(); this.set( 0, 0, true );
   }
