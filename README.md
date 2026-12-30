@@ -127,7 +127,7 @@ MIT License © Chrysant Works（[LICENSE](LICENSE)）
 
 ## English
 
-**AI-generated 3D characters often walk with crumpled feet. This tool flattens them, then exports video, transparent PNG or a fixed GLB.** It also makes hair and coat hems swing: many generated models have bones for them that their motions never move (髪や裾を揺らす, prototype; the swing is written into the GLB too). For hair without bones it can add them automatically (髪に骨を入れる. It runs in your browser and your files never leave your PC. The interface is in Japanese.
+**AI-generated 3D characters often walk with crumpled feet. This tool flattens them, then exports video, transparent PNG or a fixed GLB.** It also makes hair and coat hems swing: many generated models have bones for them that their motions never move (髪や裾を揺らす, prototype; the swing is written into the GLB too). For hair without bones it can add them automatically (髪に骨を入れる). It runs in your browser and your files never leave your PC. The interface is in Japanese.
 
 You need Python 3 and Chrome. Run `python serve.py`, then:
 
