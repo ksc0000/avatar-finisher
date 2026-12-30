@@ -5,14 +5,14 @@ import * as THREE from 'three';
 const FPS = 60, FLOAT = 5126;
 const COMPONENT = new Map( [ [ Uint8Array, 5121 ], [ Uint16Array, 5123 ] ] );
 
-function split( buffer ) {
+export function split( buffer ) {
   const v = new DataView( buffer ); if ( v.byteLength < 20 || v.getUint32( 0, true ) !== 0x46546C67 || v.getUint32( 4, true ) !== 2 ) throw new Error( 'NOT_GLB' );
   let at = 12, json = null, bin = new Uint8Array( 0 );
   while ( at + 8 <= v.byteLength ) { const n = v.getUint32( at, true ), type = v.getUint32( at + 4, true ), d = new Uint8Array( buffer, at + 8, n ); if ( type === 0x4E4F534A ) json = JSON.parse( new TextDecoder().decode( d ) ); else if ( type === 0x004E4942 ) bin = d; at += 8 + n; }
   if ( ! json || json.buffers?.[ 0 ]?.uri ) throw new Error( 'NOT_GLB' );
   return { json, bin: bin.subarray( 0, json.buffers?.[ 0 ]?.byteLength ?? 0 ) };
 }
-function join( json, bin, extra ) {
+export function join( json, bin, extra ) {
   const pad = ( n ) => ( 4 - n % 4 ) % 4; let size = bin.length + pad( bin.length ); const at = extra.map( ( a ) => { const o = size; size += a.byteLength + pad( a.byteLength ); return o; } );
   extra.forEach( ( a, i ) => { a.view.byteOffset = at[ i ]; } ); json.buffers ??= [ {} ]; json.buffers[ 0 ].byteLength = size;
   const text = new TextEncoder().encode( JSON.stringify( json ) ), tn = text.length + pad( text.length ), out = new Uint8Array( 12 + 8 + tn + 8 + size ), v = new DataView( out.buffer );
