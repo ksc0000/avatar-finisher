@@ -16,7 +16,7 @@ button,select{min-height:34px;padding:5px 12px;border:1px solid #bcc4ca;border-r
 select{width:100%}button:hover:enabled{border-color:var(--act)}button:disabled{cursor:default}#body:enabled button:disabled{color:var(--soft);background:var(--ground)}:focus-visible{outline:2px solid var(--act);outline-offset:2px}
 .main,.seg [aria-pressed=true]{background:var(--act);border-color:var(--act);color:#fff}.wide{width:100%;margin-top:8px}
 .line{display:flex;gap:8px;align-items:center;margin-top:8px}.line button{flex:none}.line .main{flex:1}
-.seg{display:flex;gap:4px;margin-top:8px}.seg button{flex:1;padding:5px 4px}
+.seg{display:flex;gap:4px;margin-top:8px}.seg button{flex:1;padding:5px 4px}.seg.three{display:grid;grid-template-columns:repeat(3,1fr)}
 label{display:block;margin-top:10px}.check{display:flex;gap:8px;align-items:center}
 input[type=range]{display:block;width:100%;margin:4px 0 0;accent-color:var(--act)}input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--act)}
 output{float:right;color:var(--soft);font-variant-numeric:tabular-nums}summary{margin-top:10px;cursor:pointer}label small{display:block;line-height:1.4}

@@ -24,7 +24,7 @@ const named = ( word ) => Object.keys( MOODS ).find( ( k ) => MOODS[ k ][ 0 ] ==
 
 /** app: { voiced(), clock(), span(), avatar(), renderer, camera, canvas, say, look(), step(), dirty(), rest(), begin(), end( done ) } */
 export function setupFace( app ) {
-  const F = { editing: false, eyes: null, now: 0, period: 0, blink: true, mood: 'open', cues: [] }; let marks = [], before = null, skin = null, preview = 0;
+  const F = { editing: false, eyes: null, now: 0, period: 0, blink: true, jelly: 0, mood: 'open', cues: [] }; let marks = [], before = null, skin = null, preview = 0;
   const ray = new THREE.Raycaster(), hit = () => ray.intersectObjects( skin.children )[ 0 ]?.point.toArray() ?? null, done = () => marks.length === 8;
   const under = ( e ) => { const r = app.canvas.getBoundingClientRect(); ray.setFromCamera( new THREE.Vector2( ( e.clientX - r.left ) / r.width * 2 - 1, 1 - ( e.clientY - r.top ) / r.height * 2 ), app.camera ); return hit(); };
   function build() {
@@ -58,6 +58,7 @@ export function setupFace( app ) {
   $( 'eyeSet' ).onclick = edit; $( 'eyeDone' ).onclick = () => finish( true ); $( 'eyeQuit' ).onclick = () => finish( false ); $( 'eyeTry' ).oninput = ( e ) => { preview = e.target.value / 100; app.dirty(); };
   $( 'eyeAgain' ).onclick = () => { F.eyes?.dispose(); F.eyes = null; marks = []; preview = 0; app.say(); app.dirty(); show(); };
   $( 'eyeOff' ).onclick = () => { F.eyes?.dispose(); F.eyes = null; marks = []; app.dirty(); show(); };
+  $( 'jelly' ).oninput = ( e ) => { F.jelly = e.target.value / 100; app.dirty(); };
   $( 'blink' ).onchange = ( e ) => { F.blink = e.target.checked; app.dirty(); }; $( 'moods' ).onclick = ( e ) => { if ( e.target.dataset.v ) { F.mood = e.target.dataset.v; app.dirty(); show(); } };
   $( 'moods' ).replaceChildren( ...Object.entries( MOODS ).map( ( [ k, [ t ] ] ) => { const b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: t } ); b.dataset.v = k; return b; } ) );
 
@@ -71,19 +72,19 @@ export function setupFace( app ) {
     const voiced = app.voiced(); $( 'cueBox' ).hidden = ! voiced; $( 'tagBox' ).hidden = ! F.eyes; $( 'moodName' ).textContent = voiced ? '話し始めの表情' : '表情'; cueList();
     const n = marks.length; document.body.classList.toggle( 'marking', F.editing ); $( 'eyeEdit' ).hidden = ! F.editing; $( 'eyeLine' ).hidden = F.editing; $( 'eyeSet' ).textContent = F.eyes ? '目の位置を直す' : '目の位置を決める'; $( 'eyeOff' ).hidden = ! F.eyes; $( 'face' ).hidden = F.editing || ! F.eyes;
     $( 'eyeAsk' ).textContent = done() ? '白い点を動かして、目のふちに合わせられます。' : `${ n < 4 ? '画面の左にある目' : '次は、もう片方の目' }${ ASK[ n % 4 ] }（${ n + 1 }/8）`; $( 'eyeTryBox' ).hidden = ! F.eyes; $( 'eyeTry' ).value = preview * 100; $( 'eyeDone' ).disabled = ! F.eyes; $( 'eyeAgain' ).disabled = ! n;
-    $( 'blink' ).checked = F.blink; for ( const b of $( 'moods' ).children ) b.setAttribute( 'aria-pressed', b.dataset.v === F.mood );
+    $( 'blink' ).checked = F.blink; $( 'jelly' ).value = F.jelly * 100; for ( const b of $( 'moods' ).children ) b.setAttribute( 'aria-pressed', b.dataset.v === F.mood );
   }
   return Object.assign( F, {
     edit, finish, show, dots, build, mark: ( points ) => { marks = points; build(); }, wear: ( look ) => F.eyes?.wear( look ),
     /** lids for the moment F.now; called before every drawing */
     apply() {
-      if ( ! F.eyes ) return; F.eyes.follow(); if ( F.editing ) return F.eyes.set( preview );
+      if ( ! F.eyes ) return; F.eyes.follow( app.camera, F.now, F.editing ? 0 : F.jelly ); if ( F.editing ) return F.eyes.set( preview );
       const t = app.clock(), [ l, r, smile ] = moodAt( t === null ? [] : F.cues, F.mood, t ?? 0 ), b = F.blink && l < 0.6 && r < 0.6 && ! smile ? blinkAt( F.now, F.period || ( app.voiced() ? app.span() : 3400 ), app.step() ) : 0; F.eyes.set( l + ( 1 - l ) * b, r + ( 1 - r ) * b, smile );
     },
     /** words in brackets from the text, turned into changes */
     tagged( tags ) { F.cues = tags.map( ( g ) => ( { t: g.t, mood: named( g.word ) } ) ).filter( ( c ) => c.mood ); show(); },
     /** what was set for this face, to be put back on another copy of the same character */
-    held: () => ( { marks: F.eyes ? marks : null, blink: F.blink, mood: F.mood, cues: F.cues } ), back( h ) { F.blink = h.blink; F.mood = h.mood; F.cues = h.cues; if ( h.marks ) { marks = h.marks; build(); } else show(); },
-    opened() { F.eyes?.dispose(); F.eyes = null; F.editing = false; F.mood = 'open'; F.cues = []; marks = []; before = null; show(); },
+    held: () => ( { marks: F.eyes ? marks : null, blink: F.blink, jelly: F.jelly, mood: F.mood, cues: F.cues } ), back( h ) { F.blink = h.blink; F.jelly = h.jelly ?? 0; F.mood = h.mood; F.cues = h.cues; if ( h.marks ) { marks = h.marks; build(); } else show(); },
+    opened() { F.eyes?.dispose(); F.eyes = null; F.editing = false; F.jelly = 0; F.mood = 'open'; F.cues = []; marks = []; before = null; show(); },
   } );
 }
