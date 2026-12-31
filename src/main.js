@@ -229,7 +229,7 @@ let shown = {}; const live = talk.live = VIEW ? setupView( {
 } ) : setupLive( {
   avatar: () => avatar, talk, face, say, slider, dirty: near.dirty, refresh: () => refresh(), idle: () => busy || talk.editing || face.editing,
   setup() {
-    const { look, hold, crop, auto, size, boil, print, lump, vary } = state, { voice, credit, ...mouth } = talk.held(), { marks, blink, mood, jelly, fizz, art, power, size: artSize } = face.held(), eye = { mood, blink, jelly, fizz, art, power, size: artSize };
+    const { look, hold, crop, auto, size, boil, print, lump, vary } = state, { voice, credit, ...mouth } = talk.held(), { marks, blink, mood, jelly, fizz, art, power, speed, size: artSize } = face.held(), eye = { mood, blink, jelly, fizz, art, power, speed, size: artSize };
     return { state: { look, hold, crop, auto, size, boil, print, lump, vary }, mouth: { ...mouth, set: talk.set }, eyes: { marks, ...eye }, mood: eye, clip: avatar.clip?.name ?? null, feet: feet(), sways, camera: auto ? null : [ camera.position.toArray(), controls.target.toArray() ] };
   },
 } );
