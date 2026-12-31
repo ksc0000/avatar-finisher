@@ -9,7 +9,7 @@ export const MOODS = { open: [ 'ふつう', 0, 0, 0 ], happy: [ 'にっこり', 
 const rough = ( i ) => { const f = Math.sin( i * 127.1 + 3.7 ) * 43758.5453; return f - Math.floor( f ); };
 
 /** 0 open … 1 shut at t seconds. period: the blinks fit a loop of that length; step: seconds one pose is held, so that no blink falls between two poses */
-const ARTS = [ '元のまま', 'ハート', '星', '桜', '銀河', 'ぐるぐる', 'ラメ', '虹色ラメ' ];
+const ARTS = [ '元のまま', 'ハート', '星', '桜', '銀河', 'ぐるぐる', 'ラメ', '虹色ラメ', 'のぼる', 'ほのお', 'ひろがる', 'ふりそそぐ' ];
 export function blinkAt( t, period, step = 1 / 60 ) {
   const n = Math.max( 1, Math.round( period / EVERY ) ), slot = period / n, i = Math.floor( ( ( t % period ) + period ) % period / slot ), u = ( ( t % period ) + period ) % period - slot * ( i + 0.25 + 0.4 * rough( i ) );
   const down = 0.07, hold = Math.max( 0.05, step * 1.01 ), up = 0.13, v = u < 0 ? 0 : u < down ? u / down : u < down + hold ? 1 : Math.max( 0, 1 - ( u - down - hold ) / up ); return v * v * ( 3 - 2 * v );
@@ -60,7 +60,7 @@ export function setupFace( app ) {
   $( 'eyeAgain' ).onclick = () => { F.eyes?.dispose(); F.eyes = null; marks = []; preview = 0; app.say(); app.dirty(); show(); };
   $( 'eyeOff' ).onclick = () => { F.eyes?.dispose(); F.eyes = null; marks = []; app.dirty(); show(); };
   for ( const k of [ 'jelly', 'fizz' ] ) $( k ).oninput = ( e ) => { F[ k ] = e.target.value / 100; app.dirty(); };
-  $( 'arts' ).replaceChildren( ...ARTS.map( ( t, i ) => { const b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: t } ); b.dataset.v = i; return b; } ) ); $( 'arts' ).onclick = ( e ) => { if ( e.target.dataset.v ) { const was = F.art; F.art = + e.target.dataset.v; if ( F.art > 5 !== was > 5 ) F.speed = F.art > 5 ? 0.6 : 0.3; /* glitter wants to run */ app.dirty(); show(); } };
+  $( 'arts' ).replaceChildren( ...ARTS.map( ( t, i ) => { const b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: t } ); b.dataset.v = i; return b; } ) ); $( 'arts' ).onclick = ( e ) => { if ( e.target.dataset.v ) { const fast = ( a ) => a === 6 || a === 7, was = F.art; F.art = + e.target.dataset.v; if ( fast( F.art ) !== fast( was ) ) F.speed = fast( F.art ) ? 0.6 : 0.3; /* the whirlpool wants to run */ app.dirty(); show(); } };
   for ( const k of [ 'power', 'size', 'speed' ] ) $( 'art-' + k ).oninput = ( e ) => { F[ k ] = e.target.value / 100; app.dirty(); };
   $( 'blink' ).onchange = ( e ) => { F.blink = e.target.checked; app.dirty(); }; $( 'moods' ).onclick = ( e ) => { if ( e.target.dataset.v ) { F.mood = e.target.dataset.v; app.dirty(); show(); } };
   $( 'moods' ).replaceChildren( ...Object.entries( MOODS ).map( ( [ k, [ t ] ] ) => { const b = Object.assign( document.createElement( 'button' ), { type: 'button', textContent: t } ); b.dataset.v = k; return b; } ) );
